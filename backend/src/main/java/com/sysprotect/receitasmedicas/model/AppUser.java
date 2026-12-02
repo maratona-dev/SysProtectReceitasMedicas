@@ -45,6 +45,14 @@ public class AppUser {
     )
     private Set<RoleModel> roles = new HashSet<>();
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+        name = "user_unidade_gestora",
+        joinColumns = @JoinColumn(name = "user_id"),
+        inverseJoinColumns = @JoinColumn(name = "unidade_gestora_id")
+    )
+    private Set<UnidadeGestora> unidadesGestoras = new HashSet<>();
+
     public AppUser() {
     }
 
@@ -103,10 +111,24 @@ public class AppUser {
         this.roles = roles;
     }
 
+    public Set<UnidadeGestora> getUnidadesGestoras() {
+        return unidadesGestoras;
+    }
+
+    public void setUnidadesGestoras(Set<UnidadeGestora> unidadesGestoras) {
+        this.unidadesGestoras = unidadesGestoras;
+    }
+
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof AppUser appUser)) return false;
+        if (this == o) {
+            return true;
+        }
+
+        if (!(o instanceof AppUser appUser)) {
+            return false;
+        }
+
         return Objects.equals(id, appUser.id);
     }
 
