@@ -4,13 +4,15 @@ on:
   push:
     branches:
       - main
-
   pull_request:
     branches:
       - main
 
 permissions:
   contents: read
+
+env:
+  BASE_URL: http://backend:8080
 
 jobs:
   backend-test:
@@ -264,13 +266,19 @@ jobs:
             exit 1
           fi
 
+          JWT_SECRET_BASE64="$(printf '%s' "$JWT_SECRET" | base64 | tr -d '\n' | tr '+/' '-_' | tr -d '=')"
+
+          rm -f newman/reports/newman-report.json
+
           set +e
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
             --network "$COMPOSE_NETWORK" \
             -v "$PWD/newman/reports:/reports" \
             sysprotect-newman:ci \
-            --env-var "baseUrl=http://backend:8080" \
-            --env-var "jwtSecret=${JWT_SECRET}" \
+            --env-var "baseUrl=${BASE_URL}" \
+            --env-var "jwtSecretBase64=${JWT_SECRET_BASE64}" \
             --reporters cli,json \
             --reporter-json-export /reports/newman-report.json
           NEWMAN_EXIT_CODE=$?
@@ -284,7 +292,7 @@ jobs:
 
           report_path = Path("newman/reports/newman-report.json")
           report = json.loads(report_path.read_text(encoding="utf-8"))
-          sensitive_names = {"jwtsecret", "admintoken", "usertoken", "expiredtoken", "invalidsignaturetoken", "accesstoken", "refreshtoken", "authorization", "password"}
+          sensitive_names = {"jwtsecret", "jwtsecretbase64", "admintoken", "usertoken", "expiredtoken", "invalidsignaturetoken", "accesstoken", "refreshtoken", "authorization", "password"}
           jwt_pattern = re.compile(r"(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
           sensitive_values = [os.environ["NEWMAN_REDACT_VALUE"]] if os.environ.get("NEWMAN_REDACT_VALUE") else []
 

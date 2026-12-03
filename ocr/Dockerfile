@@ -1,19 +1,8 @@
-FROM python:3.13-slim-bookworm
+FROM loesterbotelho/tesseract:1.0.0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    DEBIAN_FRONTEND=noninteractive \
-    TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-       tesseract-ocr \
-       tesseract-ocr-por \
-       tesseract-ocr-eng \
-    && tesseract --version \
-    && tesseract --list-langs \
-    && rm -rf /var/lib/apt/lists/*
+    PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
@@ -24,8 +13,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY main.py .
 
-RUN useradd --create-home --uid 10001 appuser \
-    && chown -R appuser:appuser /app
+USER root
+
+RUN chown -R appuser:appuser /app
 
 USER appuser
 

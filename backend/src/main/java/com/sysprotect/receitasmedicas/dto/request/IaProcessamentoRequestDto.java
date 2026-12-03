@@ -18,8 +18,8 @@ public record IaProcessamentoRequestDto(
         LocalDateTime dataEmissao,
         LocalDate dataValidade,
         String assinaturaDigital,
-        boolean assinaturaValida,
-        boolean validadeOk,
+        Boolean assinaturaValida,
+        Boolean validadeOk,
         UUID pacienteId,
         String pacienteNome,
         String pacienteCpf,
@@ -29,12 +29,18 @@ public record IaProcessamentoRequestDto(
         String crm,
         String ufCrm,
         String especialidade,
-        boolean crmAtivo,
+        Boolean crmAtivo,
         UUID unidadeGestoraId,
         String unidadeGestoraCodigo,
         String unidadeGestoraNome,
         List<MedicamentoDto> medicamentos
 ) {
+
+    public IaProcessamentoRequestDto {
+        assinaturaValida = Boolean.TRUE.equals(assinaturaValida);
+        validadeOk = Boolean.TRUE.equals(validadeOk);
+        crmAtivo = Boolean.TRUE.equals(crmAtivo);
+    }
 
     public record MedicamentoDto(
             UUID medicamentoId,
@@ -43,10 +49,14 @@ public record IaProcessamentoRequestDto(
             String principioAtivo,
             BigDecimal dosagemMaximaDiaria,
             String unidadeMedida,
-            boolean controlado,
+            Boolean controlado,
             BigDecimal dosagemPrescrita,
             Integer quantidade,
             String posologia
     ) {
+
+        public MedicamentoDto {
+            controlado = Boolean.TRUE.equals(controlado);
+        }
     }
 }

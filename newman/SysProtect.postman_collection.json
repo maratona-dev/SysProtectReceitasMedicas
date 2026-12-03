@@ -8,7 +8,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://backend:8080",
+      "value": "http://localhost:8080",
       "type": "string"
     },
     {
@@ -69,7 +69,7 @@
   ],
   "item": [
     {
-      "name": "Login e emiss?o de tokens",
+      "name": "Login e emissão de tokens",
       "auth": {
         "type": "noauth"
       },
@@ -108,7 +108,7 @@
                   "  const parts = body.accessToken.split(\".\");",
                   "  const changedSignature = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
                   "  pm.collectionVariables.set(\"invalidSignatureToken\",parts[0] + \".\" + parts[1] + \".\" + changedSignature);",
-                  "  const jwtSecretBase64 = pm.environment.get(\"jwtSecretBase64\");",
+                  "  const jwtSecretBase64 = pm.variables.get(\"jwtSecretBase64\");",
                   "  pm.test(\"jwtSecretBase64 is configured for generated-token tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
                   "  if (jwtSecretBase64) {",
                   "    const CryptoJS = require(\"crypto-js\");",
@@ -130,7 +130,7 @@
           ]
         },
         {
-          "name": "Login usu?rio e captura access token",
+          "name": "Login usuário e captura access token",
           "request": {
             "method": "POST",
             "header": [
@@ -154,7 +154,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Login usu?rio retorna 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Login usuário retorna 200\",()=>pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) { const body = pm.response.json(); pm.test(\"Resposta inclui access token Bearer\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\");}); pm.collectionVariables.set(\"userToken\",body.accessToken); }"
                 ]
               }
@@ -162,7 +162,7 @@
           ]
         },
         {
-          "name": "Rejeita login com senha inv?lida",
+          "name": "Rejeita login com senha inválida",
           "request": {
             "method": "POST",
             "header": [
@@ -186,7 +186,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Credenciais inv?lidas retornam 401\",()=>pm.response.to.have.status(401));",
+                  "pm.test(\"Credenciais inválidas retornam 401\",()=>pm.response.to.have.status(401));",
                   "pm.test(\"Resposta de erro usa ErroResponseDto\",()=>{const body=pm.response.json(); pm.expect(body.status).to.eql(401); pm.expect(body.erro).to.eql(\"Unauthorized\"); pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty; pm.expect(body.dataHora).to.be.a(\"string\");});"
                 ]
               }
@@ -218,7 +218,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Access token n?o pode renovar sess?o\",()=>pm.response.to.have.status(401));"
+                  "pm.test(\"Access token não pode renovar sessão\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -3146,7 +3146,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"{{seededRecipeCode}}\",\"assinaturaValida\":true,\"validadeOk\":true,\"crmAtivo\":true,\"medicamentos\":[]}",
+              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"{{seededRecipeCode}}\",\"medicamentos\":[]}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3200,7 +3200,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"assinaturaValida\":false,\"validadeOk\":true,\"crmAtivo\":true,\"medicamentos\":[]}",
+              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"medicamentos\":[]}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3224,7 +3224,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Missing prescription ID fails validation\",()=>pm.response.to.have.status(400));"
+                  "pm.test(\"Missing prescription ID fails validation\",()=>{pm.response.to.have.status(400);pm.expect(pm.response.json().mensagem).to.include(\"receitaId\");});"
                 ]
               }
             }

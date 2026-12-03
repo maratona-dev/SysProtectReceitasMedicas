@@ -15,12 +15,20 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 if [[ -f "$SCRIPT_DIR/config.sh" ]]; then
+    # shellcheck disable=SC1091
     source "$SCRIPT_DIR/config.sh"
 fi
 
 # Default configuration
 POSTMAN_COLLECTION="${POSTMAN_COLLECTION:-SysProtect.postman_collection.json}"
-POSTMAN_BASE_URL="${POSTMAN_BASE_URL:-http://localhost:8080}"
+
+if [[ -z "${POSTMAN_BASE_URL:-}" ]]; then
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        POSTMAN_BASE_URL="http://backend:8080"
+    else
+        POSTMAN_BASE_URL="http://localhost:8080"
+    fi
+fi
 
 # Log configuration
 LOG_FILE="${LOG_FILE:-$SCRIPT_DIR/newman_execucao_$(date +%Y%m%d_%H%M%S).log}"
@@ -32,6 +40,7 @@ echo
 echo "============================================================"
 echo "  SysProtect - Newman Installation and Tests"
 echo "============================================================"
+echo "Target URL: $POSTMAN_BASE_URL"
 echo "Log file: $LOG_FILE"
 echo
 
@@ -140,14 +149,14 @@ if [[ -z "${JWT_SECRET_BASE64:-}" ]]; then
             )"
         else
             JWT_SECRET_BASE64="$(
-                docker compose --project-directory "$COMPOSE_PROJECT_DIR" -f "$COMPOSE_FILE" config --format json |
-                node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const value=JSON.parse(s).services.backend.environment.JWT_SECRET;if(typeof value==="string"&&value)process.stdout.write(Buffer.from(value,"utf8").toString("base64url"));});'
+                docker compose --project-directory "$COMPOSE_PROJECT_DIR" -f "$COMPOSE_FILE" config --format json 2>/dev/null |
+                node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const cfg=JSON.parse(s);const env=cfg?.services?.backend?.environment;let val="";if(Array.isArray(env)){for(const item of env){if(typeof item==="string"&&item.startsWith("JWT_SECRET=")){val=item.slice("JWT_SECRET=".length);break;}}}else if(env&&typeof env.JWT_SECRET==="string"){val=env.JWT_SECRET;}if(val)process.stdout.write(Buffer.from(val,"utf8").toString("base64url"));}catch{}});'
             )"
         fi
     fi
 fi
 
-if [[ -z "$JWT_SECRET_BASE64" ]]; then
+if [[ -z "${JWT_SECRET_BASE64:-}" ]]; then
     echo "[ERROR] JWT_SECRET is missing."
     echo "Configure JWT_SECRET or make the Compose API configuration available."
     exit 1
