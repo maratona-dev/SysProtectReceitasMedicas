@@ -11,7 +11,7 @@ class OpenApiConfigTest {
     @DisplayName("OpenApiConfig - bean OpenAPI criado")
     void openApiConfigTest() {
         OpenApiConfig config = new OpenApiConfig();
-        var openAPI = config.blogOpenApiConfig();
+        var openAPI = config.sysprotectOpenApiConfig();
 
         assertThat(openAPI).isNotNull();
         assertThat(openAPI.getInfo().getTitle()).isEqualTo("SysProtect API - API Corporativa");

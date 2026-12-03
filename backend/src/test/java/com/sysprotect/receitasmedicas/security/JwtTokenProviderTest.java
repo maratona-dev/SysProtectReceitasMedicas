@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +28,7 @@ class JwtTokenProviderTest {
 
         JwtTokenProvider provider = new JwtTokenProvider(props);
 
-        String token = provider.createToken("usuario", "ADMIN");
+        String token = provider.createToken("usuario", List.of("ADMIN"));
         assertThat(token).isNotBlank();
 
         String refreshToken = provider.createRefreshToken("usuario");
@@ -42,7 +44,7 @@ class JwtTokenProviderTest {
         props.setRefreshExpirationMs(86400000L);
 
         JwtTokenProvider provider = new JwtTokenProvider(props);
-        String token = provider.createToken("usuario", "ADMIN");
+        String token = provider.createToken("usuario", List.of("ADMIN"));
 
         assertThat(provider.validateToken(token)).isTrue();
     }
@@ -84,7 +86,7 @@ class JwtTokenProviderTest {
         props.setRefreshExpirationMs(86400000L);
 
         JwtTokenProvider provider = new JwtTokenProvider(props);
-        String token = provider.createToken("meuusuario", "ADMIN");
+        String token = provider.createToken("meuusuario", List.of("ADMIN"));
 
         assertThat(provider.getUsername(token)).isEqualTo("meuusuario");
     }
