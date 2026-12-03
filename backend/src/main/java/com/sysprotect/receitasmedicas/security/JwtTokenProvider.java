@@ -2,6 +2,7 @@ package com.sysprotect.receitasmedicas.security;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import javax.crypto.SecretKey;
@@ -40,7 +41,7 @@ public class JwtTokenProvider {
     // ACCESS TOKEN
     // ==================================================
 
-    public String createToken(String username, String role) {
+    public String createToken(String username, List<String> roles) {
 
         Date now = new Date();
 
@@ -50,7 +51,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
             .subject(username)
-            .claims(Map.of("role", role))
+            .claims(Map.of("role", String.join(",", roles)))
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey, Jwts.SIG.HS256)
