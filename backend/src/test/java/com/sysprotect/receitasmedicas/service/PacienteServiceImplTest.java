@@ -35,6 +35,7 @@ import com.sysprotect.receitasmedicas.repository.ReceitaRepository;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@DisplayName("Testes do PacienteServiceImpl")
 class PacienteServiceImplTest {
 
     @Mock

@@ -41,6 +41,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do GlobalExceptionHandler")
 class GlobalExceptionHandlerTest {
 
     @Mock

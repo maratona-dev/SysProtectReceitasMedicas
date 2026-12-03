@@ -16,6 +16,7 @@ import org.springframework.context.NoSuchMessageException;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
+@DisplayName("Testes do MessageConfig")
 class MessageConfigTest {
 
     @Test

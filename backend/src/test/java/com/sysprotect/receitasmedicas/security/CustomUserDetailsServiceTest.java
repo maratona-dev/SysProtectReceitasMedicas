@@ -19,6 +19,7 @@ import com.sysprotect.receitasmedicas.repository.AppUserRepository;
 import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do CustomUserDetailsService")
 class CustomUserDetailsServiceTest {
 
     @Test

@@ -36,6 +36,7 @@ import com.sysprotect.receitasmedicas.repository.TipoFraudeRepository;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@DisplayName("Testes do TipoFraudeServiceImpl")
 class TipoFraudeServiceImplTest {
 
     @Mock

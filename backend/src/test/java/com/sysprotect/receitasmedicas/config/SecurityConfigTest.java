@@ -24,6 +24,7 @@ import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 import com.sysprotect.receitasmedicas.security.JwtAuthenticationFilter;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do SecurityConfig")
 class SecurityConfigTest {
 
     @Mock
