@@ -1,5 +1,66 @@
 [![SysProtect CI/CD](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml)
 
+```
+mvn verify
+start target\site\jacoco\index.html
+
+mvn test
+
+mvn clean package -DskipTests=true
+
+```
+
+# ATENÇÃO , NÃO ESQUECER DE COPIAR O .ENV
+
+```
+cd \
+cd "C:\dev\SysProtectReceitasMedicas"
+copy C:\dev\SysProtectReceitasMedicas\.env.example C:\dev\SysProtectReceitasMedicas\backend\.env
+```
+
+# criar docker postgresql em maquina dev
+```
+docker volume create sysprotect-postgres-data
+```
+```
+docker run -d --name sysprotect-postgres -e POSTGRES_DB=sysprotect -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 -v sysprotect-postgres-data:/var/lib/postgresql/data --restart unless-stopped postgres:17-alpine
+```
+
+```
+docker exec -it sysprotect-postgres psql -U postgres
+
+DROP DATABASE sysprotect;
+CREATE DATABASE sysprotect;
+
+```
+
+## Usuários padrão
+
+```
+admin / Admin@123  
+user / Admin@123
+```
+
+
+## Usuários padrão
+
+```
+MinIO API
+Interno
+
+http://minio:9000
+
+MinIO Console
+Local
+
+http://localhost:9001
+
+Armazenamento persistente
+
+sysprotect-minio-data
+```
+
+
 ---
 
 ## CI/CD – DevOpsSec | Resultado esperado

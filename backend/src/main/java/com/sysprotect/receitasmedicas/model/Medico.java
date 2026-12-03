@@ -7,7 +7,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Entity
-@Table(name = "medicos")
+@Table(name = "medicos", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_medicos_crm_uf", columnNames = {"crm", "uf_crm"})
+})
 public class Medico {
 
     @Id
@@ -18,7 +20,7 @@ public class Medico {
     @Column(name = "nome", nullable = false, length = 150)
     private String nome;
 
-    @Column(name = "crm", nullable = false, unique = true, length = 20)
+    @Column(name = "crm", nullable = false, length = 20)
     private String crm;
 
     @Column(name = "uf_crm", nullable = false, length = 2)

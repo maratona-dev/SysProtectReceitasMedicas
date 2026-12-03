@@ -1,3 +1,10 @@
+## Usuários padrão
+
+```
+admin / Admin@123  
+user / Admin@123
+```
+
 ## Configuração das variáveis de ambiente
 
 Antes de iniciar a aplicação, é necessário criar o arquivo `.env` a partir do arquivo de exemplo `.env.example`.

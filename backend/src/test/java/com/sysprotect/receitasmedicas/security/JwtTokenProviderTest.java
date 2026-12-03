@@ -16,6 +16,7 @@ import com.sysprotect.receitasmedicas.config.JwtProperties;
 import jakarta.servlet.http.HttpServletRequest;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do JwtTokenProvider")
 class JwtTokenProviderTest {
 
     @Test
