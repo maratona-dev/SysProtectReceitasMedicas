@@ -1,0 +1,2951 @@
+{
+  "info": {
+    "_postman_id": "b4b9dbaf-8ae5-47ba-b9ac-a779244bc841",
+    "name": "SysProtect API Integration Tests",
+    "description": "Executable integration collection for implemented SysProtect endpoints. Requires baseUrl and jwtSecret runtime variables. JWTs are generated in memory because the backend has no authentication controller. Seed reference IDs are discovered through API responses; created test records are cleaned up during the run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const secret = pm.variables.get(\"jwtSecret\");",
+          "if (!secret) { throw new Error(\"Runtime variable jwtSecret is required to authenticate integration requests.\"); }",
+          "function b64url(value) {",
+          "  return CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value))",
+          "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+          "}",
+          "function token(subject, role, expiresInSeconds, signingKey) {",
+          "  const now = Math.floor(Date.now() / 1000);",
+          "  const header = b64url(JSON.stringify({ alg: \"HS256\", typ: \"JWT\" }));",
+          "  const payload = b64url(JSON.stringify({ sub: subject, role: role, iat: now, exp: now + expiresInSeconds }));",
+          "  const input = header + \".\" + payload;",
+          "  const signature = CryptoJS.enc.Base64.stringify(CryptoJS.HmacSHA256(input, signingKey))",
+          "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+          "  return input + \".\" + signature;",
+          "}",
+          "if (secret) {",
+          "  pm.variables.set(\"adminToken\", token(\"admin\", \"ROLE_ADMIN\", 600, secret));",
+          "  pm.variables.set(\"userToken\", token(\"user\", \"ROLE_USER\", 600, secret));",
+          "  pm.variables.set(\"expiredToken\", token(\"admin\", \"ROLE_ADMIN\", -60, secret));",
+          "  pm.variables.set(\"invalidSignatureToken\", token(\"admin\", \"ROLE_ADMIN\", 600, secret + \"invalid\"));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://backend:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health and CORS",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Health endpoint is public",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Health endpoint returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Health response is JSON\",()=>pm.response.to.be.json); const j=pm.response.json(); pm.test(\"Health status is UP\",()=>pm.expect(j.status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS preflight is public",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:4200"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Preflight is accepted\",()=>pm.expect(pm.response.code).to.be.oneOf([200,204]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Authentication and authorization",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Reject protected API request without a token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Missing token is forbidden\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject malformed JWT",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer malformed.jwt.value"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Malformed token is forbidden\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject JWT with an invalid signature",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalidSignatureToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invalid signature is forbidden\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject expired JWT",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{expiredToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expired token is forbidden\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Permit authenticated USER to read recipes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"USER can read protected resources\",()=>pm.response.to.have.status(200)); pm.test(\"Response is paginated JSON\",()=>{pm.response.to.be.json;pm.expect(pm.response.json().content).to.be.an(\"array\")});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Prescription reference data",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "List prescriptions and capture seeded reference IDs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Recipe list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Page has content array\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\").that.is.not.empty); const r=pm.response.json().content[0]; pm.expect(r).to.have.property(\"paciente\"); pm.expect(r).to.have.property(\"medico\"); pm.expect(r.itens).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"seededRecipeId\",r.id); pm.collectionVariables.set(\"seededRecipeCode\",r.codigoReceita); pm.collectionVariables.set(\"seededPatientId\",r.paciente.id); pm.collectionVariables.set(\"seededDoctorId\",r.medico.id); pm.collectionVariables.set(\"seededMedicationId\",r.itens[0].medicamentoId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List active booklets and capture manager unit ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Active booklet list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Page has seeded content\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\").that.is.not.empty); const b=pm.response.json().content[0]; pm.collectionVariables.set(\"seededUnitId\",b.unidadeGestora.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List test conditions and capture fraud type ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Conditions list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Page has seeded conditions\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\").that.is.not.empty); pm.collectionVariables.set(\"seededFraudTypeId\",pm.response.json().content[0].tipoFraudeId); pm.collectionVariables.set(\"seededConditionId\",pm.response.json().content[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List detected frauds and capture a seeded occurrence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fraud list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Page has seeded frauds\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\").that.is.not.empty); const f=pm.response.json().content[0]; pm.collectionVariables.set(\"seededFraudId\",f.id); pm.collectionVariables.set(\"seededFraudOriginalResolved\",String(f.resolvida));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List suspended booklets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Suspended booklet list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Response is a paginated array\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\").that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Prescriptions",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create prescription and persist response ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigoReceita\": \"NEWMAN-{{$guid}}\",\n  \"hashConteudo\": \"NEWMAN-HASH-{{$guid}}\",\n  \"dataEmissao\": \"2026-01-01T10:00:00\",\n  \"dataValidade\": \"2099-12-31\",\n  \"assinaturaDigital\": \"newman-test-signature\",\n  \"pacienteId\": \"{{seededPatientId}}\",\n  \"medicoId\": \"{{seededDoctorId}}\",\n  \"unidadeGestoraId\": \"{{seededUnitId}}\",\n  \"itens\": [{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1,\"posologia\":\"Integration test\"}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Prescription is created\",()=>pm.response.to.have.status(201)); pm.test(\"Location header is returned\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(pm.response.json().id)); pm.test(\"Response includes linked patient, doctor and item\",()=>{const j=pm.response.json();pm.expect(j.paciente.id).to.eql(pm.collectionVariables.get(\"seededPatientId\"));pm.expect(j.medico.id).to.eql(pm.collectionVariables.get(\"seededDoctorId\"));pm.expect(j.itens).to.have.lengthOf(1);}); pm.collectionVariables.set(\"createdRecipeId\",pm.response.json().id); pm.collectionVariables.set(\"createdRecipeCode\",pm.response.json().codigoReceita);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve created prescription",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{createdRecipeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{createdRecipeId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Prescription is retrievable\",()=>pm.response.to.have.status(200)); pm.test(\"Returned identifier and code match creation\",()=>{const j=pm.response.json();pm.expect(j.id).to.eql(pm.collectionVariables.get(\"createdRecipeId\"));pm.expect(j.codigoReceita).to.eql(pm.collectionVariables.get(\"createdRecipeCode\"));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter prescriptions by unique code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas?codigoReceita={{createdRecipeCode}}&page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ],
+              "query": [
+                {
+                  "key": "codigoReceita",
+                  "value": "{{createdRecipeCode}}"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Recipe filter returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Filter returns the created prescription\",()=>pm.expect(pm.response.json().content.some(r=>r.id===pm.collectionVariables.get(\"createdRecipeId\"))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate prescription code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"codigoReceita\":\"{{seededRecipeCode}}\",\"hashConteudo\":\"NEWMAN-DUP-{{$guid}}\",\"dataEmissao\":\"{{$isoTimestamp}}\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Duplicate code is rejected as a business validation error\",()=>pm.response.to.have.status(400)); pm.test(\"Error response has implemented fields\",()=>{const j=pm.response.json();pm.expect(j).to.have.property(\"status\",400);pm.expect(j).to.have.property(\"erro\");pm.expect(j).to.have.property(\"mensagem\");pm.expect(j).to.have.property(\"dataHora\");}); pm.test(\"Business error uses ErroResponseDto\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.erro).to.eql(\"Bad Request\");pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate prescription content hash",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"codigoReceita\":\"NEWMAN-HASH-DUP-{{$guid}}\",\"hashConteudo\":\"a3f8c9e2b14d7098f5c6a12e4b89d03c7f1a2e5b6c8d9e0f1a2b3c4d5e6f7a8b\",\"dataEmissao\":\"2026-01-01T10:00:00\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Duplicate content hash is rejected\",()=>pm.response.to.have.status(400)); pm.test(\"Error has expected business response shape\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;}); pm.test(\"Business error uses ErroResponseDto\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.erro).to.eql(\"Bad Request\");pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject prescription with no items",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"hashConteudo\":\"NEWMAN-INVALID-HASH-{{$guid}}\",\"dataEmissao\":\"{{$isoTimestamp}}\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Empty item list fails DTO validation\",()=>pm.response.to.have.status(400)); pm.test(\"Validation error uses the API error DTO\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;}); pm.test(\"Validation error uses ErroResponseDto\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.erro).to.eql(\"Bad Request\");pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update prescription review state",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{createdRecipeId}}/situacao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{createdRecipeId}}",
+                "situacao"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"situacaoAnalise\":\"SUSPEITA\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Review state is updated\",()=>pm.response.to.have.status(200)); pm.test(\"Updated state is SUSPEITA\",()=>pm.expect(pm.response.json().situacaoAnalise).to.eql(\"SUSPEITA\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore test prescription state before cleanup",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{createdRecipeId}}/situacao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{createdRecipeId}}",
+                "situacao"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"situacaoAnalise\":\"NORMAL\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Prescription state can be restored\",()=>pm.response.to.have.status(200)); pm.test(\"State is NORMAL\",()=>pm.expect(pm.response.json().situacaoAnalise).to.eql(\"NORMAL\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete created prescription",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{createdRecipeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{createdRecipeId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Prescription is deleted\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm deleted prescription is not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{createdRecipeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{createdRecipeId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Deleted prescription returns 404\",()=>pm.response.to.have.status(404)); pm.test(\"Not-found payload follows API error DTO\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(404);pm.expect(j.erro).to.eql(\"Not Found\");pm.expect(j.mensagem).to.be.a(\"string\");pm.expect(j.dataHora).to.be.a(\"string\");});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Global exception responses",
+      "description": "Validates HTTP-visible GlobalExceptionHandler behavior for parse, argument type and method errors.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Invalid JSON returns the mapped client error",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"codigoReceita\":",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"JSON inv?lido\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UUID query parameter type mismatch returns the mapped client error",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas?pacienteId=not-a-uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ],
+              "query": [
+                {
+                  "key": "pacienteId",
+                  "value": "not-a-uuid"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invalid UUID query parameter returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Message identifies the invalid query parameter\",()=>pm.expect(pm.response.json().mensagem).to.include(\"pacienteId\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported HTTP method returns the mapped method error",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ia/processar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ia",
+                "processar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unsupported method returns 405\",()=>pm.response.to.have.status(405)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Message identifies the unsupported method\",()=>pm.expect(pm.response.json().mensagem).to.include(\"PUT\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Image processing",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Reject image upload without required image part",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/com-imagem",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "com-imagem"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "dados",
+                  "value": "{\"codigoReceita\":\"NEWMAN-IMAGE-NO-FILE-{{$guid}}\",\"hashConteudo\":\"NEWMAN-IMAGE-HASH-{{$guid}}\",\"dataEmissao\":\"2026-01-01T10:00:00\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1}]}",
+                  "type": "text",
+                  "contentType": "application/json"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The controller requires multipart parts named dados and imagem. This sends dados only and records the current missing-part error behavior."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Missing required image part is handled as internal error by current advice\",()=>pm.response.to.have.status(500)); const j=pm.response.json(); pm.test(\"Generic error does not disclose implementation details\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(500);pm.expect(j.erro).to.eql(\"Internal Server Error\");pm.expect(j.mensagem).to.eql(\"Ocorreu um erro interno inesperado.\");pm.expect(j.mensagem).not.to.include(\"MissingServletRequestPartException\");pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Return not found for processing status without stored image job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{seededRecipeId}}/processamento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{seededRecipeId}}",
+                "processamento"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Seeded recipe without image job returns 404\",()=>pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Do not reprocess recipe without stored image job",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas/{{seededRecipeId}}/processamento/reprocessar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas",
+                "{{seededRecipeId}}",
+                "processamento",
+                "reprocessar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reprocessing missing job returns 404\",()=>pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fraud detection",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "List frauds associated with seeded prescription",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes/receita/{{seededRecipeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes",
+                "receita",
+                "{{seededRecipeId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fraud lookup by prescription returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Response is a JSON array\",()=>pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve seeded fraud by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes/{{seededFraudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes",
+                "{{seededFraudId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fraud detail returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Detail ID matches selected fraud\",()=>pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"seededFraudId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark seeded fraud as resolved",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes/{{seededFraudId}}/resolucao?resolvida=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes",
+                "{{seededFraudId}}",
+                "resolucao"
+              ],
+              "query": [
+                {
+                  "key": "resolvida",
+                  "value": "true"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fraud resolution update succeeds\",()=>pm.response.to.have.status(200)); pm.test(\"Fraud is resolved\",()=>pm.expect(pm.response.json().resolvida).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore seeded fraud resolution state",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes/{{seededFraudId}}/resolucao?resolvida={{seededFraudOriginalResolved}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes",
+                "{{seededFraudId}}",
+                "resolucao"
+              ],
+              "query": [
+                {
+                  "key": "resolvida",
+                  "value": "{{seededFraudOriginalResolved}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fraud state is restored to its original value\",()=>pm.response.to.have.status(200)); pm.test(\"Original resolution state is preserved\",()=>pm.expect(String(pm.response.json().resolvida)).to.eql(pm.collectionVariables.get(\"seededFraudOriginalResolved\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid fraud category filter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/fraudes?tipoFraude=NOT_A_CATEGORY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fraudes"
+              ],
+              "query": [
+                {
+                  "key": "tipoFraude",
+                  "value": "NOT_A_CATEGORY"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invalid enum query returns 400\",()=>pm.response.to.have.status(400)); pm.test(\"Invalid query uses API error DTO\",()=>pm.expect(pm.response.json().status).to.eql(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fraud rule administration",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Reject USER access to create test condition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tipoFraudeId\":\"{{seededFraudTypeId}}\",\"campoAlvo\":\"user_denied_test\",\"operador\":\"EQUALS\",\"valorEsperado\":\"true\",\"ativa\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"USER cannot create fraud conditions\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject USER access to create test scenario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"condicaoTesteId\":\"{{seededConditionId}}\",\"nome\":\"User denied scenario\",\"entradaSimulada\":\"auth check\",\"fraudeEsperada\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"USER cannot create fraud scenarios\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create condition for seeded fraud type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tipoFraudeId\":\"{{seededFraudTypeId}}\",\"campoAlvo\":\"newman_test_field\",\"operador\":\"EQUALS\",\"valorEsperado\":\"true\",\"ativa\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Condition is created\",()=>pm.response.to.have.status(201)); pm.test(\"Condition has expected relation and fields\",()=>{const j=pm.response.json();pm.expect(j.id).to.be.a(\"string\");pm.expect(j.tipoFraudeId).to.eql(pm.collectionVariables.get(\"seededFraudTypeId\"));pm.expect(j.ativa).to.eql(true);}); pm.collectionVariables.set(\"createdConditionId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update created condition",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste/{{createdConditionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste",
+                "{{createdConditionId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tipoFraudeId\":\"{{seededFraudTypeId}}\",\"campoAlvo\":\"newman_test_field\",\"operador\":\"EQUALS\",\"valorEsperado\":\"false\",\"ativa\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Condition is updated\",()=>pm.response.to.have.status(200)); pm.test(\"Updated target value is returned\",()=>pm.expect(pm.response.json().valorEsperado).to.eql(\"false\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve created condition",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste/{{createdConditionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste",
+                "{{createdConditionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Condition detail returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Condition ID matches creation\",()=>pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"createdConditionId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List test scenarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Scenario list returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Scenario list is paginated\",()=>pm.expect(pm.response.json().content).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create scenario for created condition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"condicaoTesteId\":\"{{createdConditionId}}\",\"nome\":\"Newman scenario {{$guid}}\",\"entradaSimulada\":\"newman_test_field = false\",\"fraudeEsperada\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Scenario is created\",()=>pm.response.to.have.status(201)); pm.test(\"Scenario references its condition\",()=>pm.expect(pm.response.json().condicaoTesteId).to.eql(pm.collectionVariables.get(\"createdConditionId\"))); pm.collectionVariables.set(\"createdScenarioId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update created scenario",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste/{{createdScenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste",
+                "{{createdScenarioId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"condicaoTesteId\":\"{{createdConditionId}}\",\"nome\":\"Newman scenario updated\",\"entradaSimulada\":\"newman_test_field = true\",\"fraudeEsperada\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Scenario is updated\",()=>pm.response.to.have.status(200)); pm.test(\"Updated expected result is returned\",()=>pm.expect(pm.response.json().fraudeEsperada).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve created scenario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste/{{createdScenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste",
+                "{{createdScenarioId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Scenario detail returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Scenario ID matches creation\",()=>pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"createdScenarioId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete created scenario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste/{{createdScenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste",
+                "{{createdScenarioId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Scenario is deleted\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete created condition",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/condicoes-teste/{{createdConditionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "condicoes-teste",
+                "{{createdConditionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Condition is deleted after its dependent scenario\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject scenario with missing required fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cenarios-teste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cenarios-teste"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Missing scenario fields fail validation\",()=>pm.response.to.have.status(400)); pm.test(\"Validation response contains error message\",()=>pm.expect(pm.response.json().mensagem).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Active booklets",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create active booklet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NM-{{$randomInt}}\",\"numeracaoInicial\":99000001,\"numeracaoFinal\":99000010,\"observacao\":\"Newman integration test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Active booklet is created\",()=>pm.response.to.have.status(201)); pm.test(\"Response contains manager and audit username\",()=>{const j=pm.response.json();pm.expect(j.unidadeGestora.id).to.eql(pm.collectionVariables.get(\"seededUnitId\"));pm.expect(j.usuarioCadastro.username).to.eql(\"admin\");}); pm.collectionVariables.set(\"createdActiveBookletId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve created active booklet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos/{{createdActiveBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos",
+                "{{createdActiveBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Active booklet detail returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Detail ID matches creation\",()=>pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"createdActiveBookletId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update active booklet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos/{{createdActiveBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos",
+                "{{createdActiveBookletId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NM-UPD-{{$randomInt}}\",\"numeracaoInicial\":99000001,\"numeracaoFinal\":99000020,\"observacao\":\"Updated by Newman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Active booklet is updated\",()=>pm.response.to.have.status(200)); pm.test(\"Updated observation is returned\",()=>pm.expect(pm.response.json().observacao).to.eql(\"Updated by Newman\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid active booklet number range",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NM-BAD-{{$randomInt}}\",\"numeracaoInicial\":99000020,\"numeracaoFinal\":99000001}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reversed number range is rejected\",()=>pm.response.to.have.status(400)); pm.test(\"Error response reports business validation\",()=>pm.expect(pm.response.json().status).to.eql(400)); pm.test(\"Business error uses ErroResponseDto\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.erro).to.eql(\"Bad Request\");pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete created active booklet",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos/{{createdActiveBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos",
+                "{{createdActiveBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Active booklet is deleted\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm deleted active booklet is not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-ativos/{{createdActiveBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-ativos",
+                "{{createdActiveBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Deleted active booklet returns 404\",()=>pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Suspended booklets",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create suspended booklet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NS-{{$randomInt}}\",\"numeracaoInicial\":99100001,\"numeracaoFinal\":99100010,\"observacao\":\"Newman integration test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Suspended booklet is created\",()=>pm.response.to.have.status(201)); pm.test(\"Response records admin creator\",()=>pm.expect(pm.response.json().usuarioCadastro.username).to.eql(\"admin\")); pm.collectionVariables.set(\"createdSuspendedBookletId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve created suspended booklet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos/{{createdSuspendedBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos",
+                "{{createdSuspendedBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Suspended booklet detail returns 200\",()=>pm.response.to.have.status(200)); pm.test(\"Detail ID matches creation\",()=>pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"createdSuspendedBookletId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update suspended booklet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos/{{createdSuspendedBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos",
+                "{{createdSuspendedBookletId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NS-UPD-{{$randomInt}}\",\"numeracaoInicial\":99100001,\"numeracaoFinal\":99100020,\"observacao\":\"Updated by Newman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Suspended booklet is updated\",()=>pm.response.to.have.status(200)); pm.test(\"Updated observation is returned\",()=>pm.expect(pm.response.json().observacao).to.eql(\"Updated by Newman\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid suspended booklet number range",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unidadeGestoraId\":\"{{seededUnitId}}\",\"serie\":\"NS-BAD-{{$randomInt}}\",\"numeracaoInicial\":99100020,\"numeracaoFinal\":99100001}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reversed number range is rejected\",()=>pm.response.to.have.status(400)); pm.test(\"Business error uses ErroResponseDto\",()=>{const j=pm.response.json();pm.expect(j.status).to.eql(400);pm.expect(j.erro).to.eql(\"Bad Request\");pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete created suspended booklet",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos/{{createdSuspendedBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos",
+                "{{createdSuspendedBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Suspended booklet is deleted\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm deleted suspended booklet is not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/taloes-suspensos/{{createdSuspendedBookletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "taloes-suspensos",
+                "{{createdSuspendedBookletId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Deleted suspended booklet returns 404\",()=>pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Asynchronous AI request",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Queue an AI processing request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ia/processar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ia",
+                "processar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"NEWMAN-IA-{{$guid}}\",\"medicamentos\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"AI request is accepted\",()=>pm.response.to.have.status(202)); pm.test(\"Response contains a UUID correlation ID\",()=>pm.expect(pm.response.json()).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject AI request without prescription ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ia/processar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ia",
+                "processar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"medicamentos\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Missing prescription ID fails validation\",()=>pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

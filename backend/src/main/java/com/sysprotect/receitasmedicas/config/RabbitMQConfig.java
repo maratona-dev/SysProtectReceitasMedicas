@@ -20,10 +20,12 @@ public class RabbitMQConfig {
     public static final String QUEUE_IA_PROCESSAMENTO = "sysprotect.ia.processamento";
 
     public static final String QUEUE_IA_RESPOSTA = "sysprotect.ia.resposta";
+    public static final String QUEUE_OCR_PROCESSAMENTO = "sysprotect.ocr.processamento";
 
     public static final String ROUTING_KEY_PROCESSAMENTO = "ia.processamento";
 
     public static final String ROUTING_KEY_RESPOSTA = "ia.resposta";
+    public static final String ROUTING_KEY_OCR_PROCESSAMENTO = "ocr.processamento";
 
     @Bean
     public DirectExchange iaExchange() {
@@ -42,6 +44,11 @@ public class RabbitMQConfig {
         return QueueBuilder
                 .durable(QUEUE_IA_RESPOSTA)
                 .build();
+    }
+
+    @Bean
+    public Queue ocrProcessamentoQueue() {
+        return QueueBuilder.durable(QUEUE_OCR_PROCESSAMENTO).build();
     }
 
     @Bean
@@ -64,6 +71,13 @@ public class RabbitMQConfig {
                 .bind(iaRespostaQueue)
                 .to(iaExchange)
                 .with(ROUTING_KEY_RESPOSTA);
+    }
+
+    @Bean
+    public Binding ocrProcessamentoBinding(Queue ocrProcessamentoQueue, DirectExchange iaExchange) {
+        return BindingBuilder.bind(ocrProcessamentoQueue)
+                .to(iaExchange)
+                .with(ROUTING_KEY_OCR_PROCESSAMENTO);
     }
 
     @Bean

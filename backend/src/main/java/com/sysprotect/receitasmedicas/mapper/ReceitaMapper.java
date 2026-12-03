@@ -31,6 +31,7 @@ public interface ReceitaMapper {
     @Mapping(target = "unidadeGestora", ignore = true)
     @Mapping(target = "itens", ignore = true)
     @Mapping(target = "fraudes", ignore = true)
+    @Mapping(target = "processamento", ignore = true)
     Receita toModel(ReceitaRequestDto dto);
 
     @Mapping(target = "situacaoAnalise", source = "situacaoAnalise", qualifiedByName = "codigoToSituacao")

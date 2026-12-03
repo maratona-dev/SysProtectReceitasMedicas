@@ -1,5 +1,12 @@
 [![SysProtect CI/CD](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml)
 
+
+```
+https://aistudio.google.com/docs/api-key
+
+
+```
+
 ```
 mvn verify
 start target\site\jacoco\index.html
@@ -65,22 +72,31 @@ sysprotect-minio-data
 
 ## CI/CD – DevOpsSec | Resultado esperado
 
-| Execução | Ambiente | Docker Hub |
-|---|---|---|
-| Pull Request | `dev` | Não publica |
-| Push na `main` | `prd` | Publica |
+| Execução       | Ambiente | Docker Hub              |
+| -------------- | -------- | ----------------------- |
+| Pull Request   | `dev`    | Publica no pull request |
+| Push na `main` | `prd`    | Publica automaticamente |
 
 ### Imagens geradas
 
 **Pull Request (Desenvolvimento – dev)**
 
-- `loesterbotelho/sysprotect-backend:v1.0.0-dev`
-- `loesterbotelho/sysprotect-frontend:v1.0.0-dev`
+- Backend: `loesterbotelho/sysprotect-backend:v1.0.0-dev`
+- Frontend: `loesterbotelho/sysprotect-frontend:v1.0.0-dev`
+- RabbitMQ: `loesterbotelho/sysprotect-rabbitmq:v1.0.0-dev`
+- OCR: `loesterbotelho/sysprotect-ocr:v1.0.0-dev`
 
 **Push na main (Produção – prd)**
 
-- `loesterbotelho/sysprotect-backend:v1.0.0-prd`
-- `loesterbotelho/sysprotect-frontend:v1.0.0-prd`
+- Backend: [`sysprotect-backend:v1.0.0-prd`](https://hub.docker.com/r/loesterbotelho/sysprotect-backend)
+- Frontend: [`sysprotect-frontend:v1.0.0-prd`](https://hub.docker.com/r/loesterbotelho/sysprotect-frontend)
+- RabbitMQ: [`sysprotect-rabbitmq:v1.0.0-prd`](https://hub.docker.com/r/loesterbotelho/sysprotect-rabbitmq)
+- OCR: [`sysprotect-ocr:v1.0.0-prd`](https://hub.docker.com/r/loesterbotelho/sysprotect-ocr)
+
+**PostgreSQL (Imagem base)**
+
+- [`sysprotect-postgres:17-alpine`](https://hub.docker.com/r/loesterbotelho/sysprotect-postgres)
+
 
 ---
 
@@ -304,14 +320,24 @@ A arquitetura do **SysProtectReceitasMedicas** será organizada em camadas:
 | Repository | Acesso aos dados | Spring Data JPA |
 | Database | Persistência das informações | PostgreSQL |
 | Security | Autenticação e autorização | Spring Security / JWT |
-| AI | Análise inteligente dos documentos | Spring AI / Gemini |
+| AI | Análise inteligente dos documentos | Google GenAI Java SDK / Gemini |
 | Infrastructure | Execução e infraestrutura | Docker / Docker Compose |
 
 ---
 
 ## Inteligência Artificial e Prevenção de Fraudes
 
-O **SysProtectReceitasMedicas** contará com integração de inteligência artificial por meio do **Spring AI** e **Google Gemini**, permitindo analisar documentos e identificar possíveis características suspeitas.
+O backend usa o **Google GenAI Java SDK** e o **Gemini** para analisar o texto extraído pelo OCR e apoiar a revisão humana. A API key é configurada fora do código.
+
+### Fluxo de processamento de imagem
+
+O endpoint `POST /api/v1/receitas/com-imagem` recebe a receita em JSON no campo multipart `dados` e a imagem no campo `imagem`. As referências a paciente, médico, unidade gestora e medicamentos continuam sendo IDs de registros existentes.
+
+Após validar os dados, o backend armazena a imagem no MinIO, registra a chave e o estado do processamento no PostgreSQL e publica uma mensagem com o ID da receita e a chave MinIO na fila `sysprotect.ocr.processamento`. O consumidor chama o serviço Tesseract (`OCR_URL`), envia o texto ao Gemini e persiste o OCR, o resultado e o estado. A mensagem não inclui os dados pessoais da receita.
+
+Consulte o processamento em `GET /api/v1/receitas/{id}/processamento`. Para reenfileirar um item com erro, use `POST /api/v1/receitas/{id}/processamento/reprocessar`.
+
+Configure `GOOGLE_GENAI_ENABLED=true`, `GOOGLE_API_KEY` e `GOOGLE_GENAI_MODEL` para habilitar o Gemini. O modelo padrão é `gemini-4-hydrogen`; escolha um identificador permitido para sua API key e disponibilidade do Gemini API. Com a integração desabilitada, a aplicação ainda inicia, mas um processamento de imagem termina no estado `ERRO` até que o Gemini seja configurado.
 
 ### Funcionalidades previstas
 
