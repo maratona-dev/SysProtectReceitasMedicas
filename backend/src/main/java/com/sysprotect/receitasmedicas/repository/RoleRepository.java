@@ -9,4 +9,6 @@ import com.sysprotect.receitasmedicas.model.RoleModel;
 
 public interface RoleRepository extends JpaRepository<RoleModel, UUID> {
     Optional<RoleModel> findByName(String name);
+
+    java.util.List<RoleModel> findAllByIdInAndEnabledTrue(java.util.Set<UUID> ids);
 }

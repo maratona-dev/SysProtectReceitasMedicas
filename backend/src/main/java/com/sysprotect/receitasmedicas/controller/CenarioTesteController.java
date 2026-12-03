@@ -29,6 +29,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/cenarios-teste")
+@PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Cenários de Teste", description = "Gerenciamento de cenários de teste das regras de fraude")
 public class CenarioTesteController {
 

@@ -13,6 +13,7 @@ import com.sysprotect.receitasmedicas.dto.request.TipoFraudeRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.TipoFraudeResponseDto;
 import com.sysprotect.receitasmedicas.enums.CategoriaFraude;
 import com.sysprotect.receitasmedicas.exception.RegistroNaoEncontradoException;
+import com.sysprotect.receitasmedicas.exception.RegraDeNegocioException;
 import com.sysprotect.receitasmedicas.mapper.TipoFraudeMapper;
 import com.sysprotect.receitasmedicas.model.TipoFraude;
 import com.sysprotect.receitasmedicas.repository.TipoFraudeRepository;
@@ -94,6 +95,7 @@ public class TipoFraudeServiceImpl implements TipoFraudeService {
 
     @Override
     public TipoFraudeResponseDto create(TipoFraudeRequestDto dto) {
+        validarCodigo(dto.codigo(), null);
 
         TipoFraude tipoFraude = tipoFraudeMapper.toModel(dto);
 
@@ -109,6 +111,7 @@ public class TipoFraudeServiceImpl implements TipoFraudeService {
             TipoFraudeRequestDto dto) {
 
         TipoFraude tipoFraude = findTipoFraudeById(id);
+        validarCodigo(dto.codigo(), id);
 
         tipoFraudeMapper.updateModel(dto, tipoFraude);
 
@@ -134,5 +137,14 @@ public class TipoFraudeServiceImpl implements TipoFraudeService {
                         new RegistroNaoEncontradoException(
                                 "tipoFraude.notfound",
                                 id));
+    }
+
+    private void validarCodigo(CategoriaFraude codigo, UUID id) {
+        boolean duplicado = id == null
+                ? tipoFraudeRepository.existsByCodigo(codigo)
+                : tipoFraudeRepository.existsByCodigoAndIdNot(codigo, id);
+        if (duplicado) {
+            throw new RegraDeNegocioException("tipoFraude.codigo.duplicado", codigo);
+        }
     }
 }

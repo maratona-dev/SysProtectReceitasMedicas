@@ -577,7 +577,7 @@
           ]
         },
         {
-          "name": "Permit authenticated USER to read recipes",
+          "name": "Reject USER access to administrative prescription listing",
           "request": {
             "method": "GET",
             "header": [],
@@ -609,7 +609,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"USER can read protected resources\",()=>pm.response.to.have.status(200)); pm.test(\"Response is paginated JSON\",()=>{pm.response.to.be.json;pm.expect(pm.response.json().content).to.be.an(\"array\")});"
+                  "pm.test(\"USER cannot read administrative prescription data\",()=>pm.response.to.have.status(403));"
                 ]
               }
             }
@@ -1553,6 +1553,17 @@
           }
         ]
       },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(!pm.collectionVariables.get(\"missingImageJobId\"))pm.collectionVariables.set(\"missingImageJobId\",pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        }
+      ],
       "item": [
         {
           "name": "Reject image upload without required image part",
@@ -1607,12 +1618,12 @@
           ]
         },
         {
-          "name": "Return not found for processing status without stored image job",
+          "name": "Return not found for a recipe without an image job",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/receitas/{{seededRecipeId}}/processamento",
+              "raw": "{{baseUrl}}/api/v1/receitas/{{missingImageJobId}}/processamento",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1620,7 +1631,7 @@
                 "api",
                 "v1",
                 "receitas",
-                "{{seededRecipeId}}",
+                "{{missingImageJobId}}",
                 "processamento"
               ]
             },
@@ -1641,19 +1652,19 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Seeded recipe without image job returns 404\",()=>pm.response.to.have.status(404));"
+                  "pm.test(\"Recipe without image job returns 404\",()=>pm.response.to.have.status(404)); pm.expect(pm.response.json().status).to.eql(404);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Do not reprocess recipe without stored image job",
+          "name": "Do not reprocess a recipe without an image job",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/receitas/{{seededRecipeId}}/processamento/reprocessar",
+              "raw": "{{baseUrl}}/api/v1/receitas/{{missingImageJobId}}/processamento/reprocessar",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1661,7 +1672,7 @@
                 "api",
                 "v1",
                 "receitas",
-                "{{seededRecipeId}}",
+                "{{missingImageJobId}}",
                 "processamento",
                 "reprocessar"
               ]
@@ -1683,7 +1694,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Reprocessing missing job returns 404\",()=>pm.response.to.have.status(404));"
+                  "pm.test(\"Reprocessing a missing job returns 404\",()=>pm.response.to.have.status(404)); pm.expect(pm.response.json().status).to.eql(404);"
                 ]
               }
             }
@@ -3233,6 +3244,251 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "New domain APIs, enum descriptions and audit",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Admin can list patients",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/pacientes?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list patients\",()=>pm.response.to.have.status(200)); const items=pm.response.json().content; pm.expect(items).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainPatientId\",items[0].id);"] } }]
+        },
+        {
+          "name": "Admin can list doctors",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicos?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list doctors\",()=>pm.response.to.have.status(200)); const items=pm.response.json().content; pm.expect(items).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainDoctorId\",items[0].id);"] } }]
+        },
+        {
+          "name": "Admin can list medicines",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicamentos?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list medicines\",()=>pm.response.to.have.status(200)); const items=pm.response.json().content; pm.expect(items).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainMedicineId\",items[0].id);"] } }]
+        },
+        {
+          "name": "Admin can list units",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/unidades-gestoras?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list units\",()=>pm.response.to.have.status(200)); const items=pm.response.json().content; pm.expect(items).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainUnitId\",items[0].id);"] } }]
+        },
+        {
+          "name": "Admin can list fraud types",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/tipos-fraude?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list fraud types\",()=>pm.response.to.have.status(200)); const items=pm.response.json().content; pm.expect(items).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainFraudTypeId\",items[0].id);"] } }]
+        },
+        {
+          "name": "Admin can list users without password hashes",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/usuarios?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list users\",()=>pm.response.to.have.status(200)); const users=pm.response.json().content; pm.expect(users).to.be.an(\"array\").that.is.not.empty; pm.collectionVariables.set(\"newDomainUserId\",users[0].id); pm.test(\"Response never includes a password\",()=>pm.expect(users.every(user=>!Object.prototype.hasOwnProperty.call(user,\"password\"))).to.eql(true));"] } }]
+        },
+        {
+          "name": "Admin can read a patient by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/pacientes/{{newDomainPatientId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Patient detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainPatientId\"));"] } }]
+        },
+        {
+          "name": "Admin can read a doctor by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicos/{{newDomainDoctorId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Doctor detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainDoctorId\"));"] } }]
+        },
+        {
+          "name": "Admin can read a medicine by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicamentos/{{newDomainMedicineId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Medicine detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainMedicineId\"));"] } }]
+        },
+        {
+          "name": "Admin can read a unit by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/unidades-gestoras/{{newDomainUnitId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unit detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainUnitId\"));"] } }]
+        },
+        {
+          "name": "Admin can read a fraud type by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/tipos-fraude/{{newDomainFraudTypeId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Fraud type detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainFraudTypeId\"));"] } }]
+        },
+        {
+          "name": "Admin can read a user by ID without password hash",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/usuarios/{{newDomainUserId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"User detail is returned\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"newDomainUserId\")); pm.expect(pm.response.json()).not.to.have.property(\"password\");"] } }]
+        },
+        {
+          "name": "Admin can list roles",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/roles" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can list roles\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().some(role=>role.name===\"ROLE_ADMIN\")).to.eql(true);"] } }]
+        },
+        {
+          "name": "Admin can read paginated audit history",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/auditoria?page=0&size=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Admin can read audit history\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().content).to.be.an(\"array\");"] } }]
+        },
+        {
+          "name": "Authenticated USER can read enum descriptions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/enums",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER can read enum catalog\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().categoriasFraude.find(option=>option.codigo===\"MEDICO_INVALIDO\").descricao).to.eql(\"Médico Inválido\");"] } }]
+        },
+        {
+          "name": "USER can access safe patient lookup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/pacientes/lookup?page=0&size=20",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER can load safe patient options\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().content.every(option=>!Object.prototype.hasOwnProperty.call(option,\"cpf\"))).to.eql(true);"] } }]
+        },
+        {
+          "name": "USER sees only assigned active units for OCR",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/unidades-gestoras/mine",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER sees assigned units\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().length).to.be.greaterThan(0);"] } }]
+        },
+        {
+          "name": "USER cannot access user administration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/usuarios?page=0&size=20",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER user administration is forbidden\",()=>pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Admin patient detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/pacientes/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown patient is not found\",()=>pm.response.to.have.status(404)); pm.expect(pm.response.json().status).to.eql(404);"] } }]
+        },
+        {
+          "name": "Patient create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/pacientes" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid patient request returns 400\",()=>pm.response.to.have.status(400)); pm.expect(pm.response.json().status).to.eql(400);"] } }]
+        },
+        {
+          "name": "Patient update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"nome\":\"Paciente teste\",\"cpf\":\"12345678901\",\"dataNascimento\":\"1990-01-01\",\"ativo\":true}"}, "url": "{{baseUrl}}/api/v1/pacientes/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown patient update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Admin doctor detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicos/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown doctor is not found\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Doctor create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/medicos" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid doctor request returns 400\",()=>pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "Doctor update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"nome\":\"Médico teste\",\"crm\":\"12345\",\"ufCrm\":\"SP\",\"especialidade\":\"Clínica\",\"crmAtivo\":true}"}, "url": "{{baseUrl}}/api/v1/medicos/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown doctor update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Medicine lookup exposes safe options to USER",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicamentos/lookup?page=0&size=20", "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{userToken}}","type":"string"}]} },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER can load medicine options\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().content.every(option=>Object.keys(option).every(key=>[\"id\",\"label\",\"detail\"].includes(key)))).to.eql(true);"] } }]
+        },
+        {
+          "name": "Doctor lookup exposes safe options to USER",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicos/lookup?page=0&size=20", "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{userToken}}","type":"string"}]} },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER can load doctor options\",()=>pm.response.to.have.status(200)); pm.expect(pm.response.json().content.every(option=>Object.keys(option).every(key=>[\"id\",\"label\",\"detail\"].includes(key)))).to.eql(true);"] } }]
+        },
+        {
+          "name": "Admin medicine detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/medicamentos/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown medicine is not found\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Medicine create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/medicamentos" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid medicine request returns 400\",()=>pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "Medicine update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"nome\":\"Medicamento teste\",\"codigoAnvisa\":\"ANVISA-TEST\",\"principioAtivo\":\"Princípio\",\"dosagemMaximaDiaria\":1,\"unidadeMedida\":\"mg\",\"controlado\":false,\"ativo\":true}"}, "url": "{{baseUrl}}/api/v1/medicamentos/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown medicine update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Admin unit detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/unidades-gestoras/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown unit is not found\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Unit create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/unidades-gestoras" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid unit request returns 400\",()=>pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "Unit update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"codigo\":\"UG-TEST\",\"nome\":\"Unidade teste\",\"descricao\":\"Teste\",\"ativo\":true}"}, "url": "{{baseUrl}}/api/v1/unidades-gestoras/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown unit update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Admin fraud type detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/tipos-fraude/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown fraud type is not found\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Fraud type create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/tipos-fraude" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid fraud type request returns 400\",()=>pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "Fraud type update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"codigo\":\"MEDICO_INVALIDO\",\"descricao\":\"Fraude teste\",\"severidade\":2}"}, "url": "{{baseUrl}}/api/v1/tipos-fraude/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown fraud type update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Admin user detail returns 404 for an unknown ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/usuarios/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown user is not found\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "User create validates required fields",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{}"}, "url": "{{baseUrl}}/api/v1/usuarios" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Invalid user request returns 400\",()=>pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "User update returns 404 for an unknown ID",
+          "request": { "method": "PUT", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"fullName\":\"User teste\",\"password\":null,\"enabled\":true,\"roleIds\":[\"11111111-1111-4111-8111-111111111111\"],\"unidadesGestorasIds\":[]}"}, "url": "{{baseUrl}}/api/v1/usuarios/{{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Unknown user update returns 404\",()=>pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "USER cannot create an administrative patient",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"nome\":\"Paciente teste\",\"cpf\":\"12345678901\",\"dataNascimento\":\"1990-01-01\",\"ativo\":true}"}, "url": "{{baseUrl}}/api/v1/pacientes", "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{userToken}}","type":"string"}]} },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER cannot create administrative patient records\",()=>pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "USER cannot create administrative users",
+          "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"username\":\"forbidden-test\",\"password\":\"StrongPass@123\",\"fullName\":\"Forbidden Test\",\"enabled\":true,\"roleIds\":[\"11111111-1111-4111-8111-111111111111\"],\"unidadesGestorasIds\":[]}"}, "url": "{{baseUrl}}/api/v1/usuarios", "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{userToken}}","type":"string"}]} },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER cannot create administrative users\",()=>pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "USER cannot access audit history",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/auditoria?page=0&size=20", "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{userToken}}","type":"string"}]} },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"USER cannot access audit history\",()=>pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Audit history rejects a reversed date interval",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/auditoria?from=2026-02-02T00:00:00Z&to=2026-02-01T00:00:00Z" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Reversed audit interval returns 400\",()=>pm.response.to.have.status(400)); pm.expect(pm.response.json().status).to.eql(400);"] } }]
         }
       ]
     }

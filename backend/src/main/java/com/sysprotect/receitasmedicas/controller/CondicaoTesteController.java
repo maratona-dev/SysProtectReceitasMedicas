@@ -29,6 +29,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/condicoes-teste")
+@PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Condições de Teste", description = "Gerenciamento de condições de teste para detecção de fraudes")
 public class CondicaoTesteController {
 
