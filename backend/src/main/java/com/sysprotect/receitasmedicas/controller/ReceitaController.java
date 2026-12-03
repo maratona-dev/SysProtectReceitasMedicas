@@ -10,6 +10,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -84,12 +85,14 @@ public class ReceitaController {
     @Operation(summary = "Cadastra uma receita com imagem para leitura OCR e análise assíncrona")
     public ResponseEntity<ReceitaProcessamentoResponseDto> criarComImagem(
             @Valid @RequestPart("dados") ReceitaRequestDto request,
-            @RequestPart("imagem") MultipartFile imagem) throws IOException {
+            @RequestPart("imagem") MultipartFile imagem,
+            Authentication authentication) throws IOException {
         ReceitaResponseDto receita = receitaService.createComImagem(
                 request,
                 imagem.getBytes(),
                 imagem.getOriginalFilename(),
-                imagem.getContentType());
+                imagem.getContentType(),
+                authentication.getName());
         return ResponseEntity.accepted().body(new ReceitaProcessamentoResponseDto(
                 receita.id(), receita.codigoReceita(), StatusProcessamentoReceita.PENDENTE));
     }

@@ -6,10 +6,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../shared/services/toast.service';
 import { InputComponent } from '../../shared/components/input/input.component';
 import { AlertComponent } from '../../shared/components/alert/alert.component';
+import { QRCodeComponent } from 'angularx-qrcode';
 
 @Component({
   selector: 'app-login',
-  imports: [CommonModule, FormsModule, InputComponent, AlertComponent],
+  imports: [CommonModule, FormsModule, InputComponent, AlertComponent, QRCodeComponent],
   template: `
     <div class="login">
       <div class="login__card">
@@ -28,7 +29,7 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
           {{ error() }}
         </app-alert>
 
-        <form class="login__form" (ngSubmit)="onSubmit()">
+        <form *ngIf="step() === 'credentials'" class="login__form" (ngSubmit)="onSubmit()">
           <app-input
             label="Usuário"
             placeholder="Digite seu usuário"
@@ -52,6 +53,57 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
             {{ authenticating() ? 'Autenticando...' : 'Entrar' }}
           </button>
         </form>
+
+        <section *ngIf="step() === 'mfa-setup' || step() === 'mfa-verify'" class="mfa">
+          <h2 class="h5">{{ step() === 'mfa-setup' ? 'Configure a autenticação em duas etapas' : 'Confirme sua identidade' }}</h2>
+          <p *ngIf="step() === 'mfa-setup'">
+            Escaneie o QR Code com um aplicativo autenticador e informe o código de seis dígitos.
+          </p>
+          <p *ngIf="step() === 'mfa-verify'">
+            Informe o código atual do seu aplicativo autenticador.
+          </p>
+          <div *ngIf="step() === 'mfa-setup'" class="mfa__setup">
+            <qrcode
+              *ngIf="otpauthUri()"
+              [qrdata]="otpauthUri()"
+              [width]="200"
+              [errorCorrectionLevel]="'M'"
+              aria-label="QR Code para configurar o autenticador"
+            ></qrcode>
+            <p class="mfa__secret">
+              <strong>Chave de configuração:</strong> {{ totpSecret() }}
+            </p>
+            <p class="small text-secondary">
+              Guarde a chave em local seguro. Ela será exibida somente durante esta configuração.
+            </p>
+          </div>
+          <form class="login__form" (ngSubmit)="completeMfa()">
+            <label class="form-label" for="mfa-code">Código de verificação</label>
+            <input
+              id="mfa-code"
+              class="form-control"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              pattern="[0-9]{6}"
+              [(ngModel)]="mfaCode"
+              name="mfaCode"
+              (input)="onMfaCodeInput($event)"
+              required
+            >
+            <button
+              class="login__submit btn btn-primary"
+              type="submit"
+              [disabled]="authenticating() || mfaCode.length !== 6"
+            >
+              {{ authenticating() ? 'Verificando...' : 'Verificar e continuar' }}
+            </button>
+            <button class="btn btn-link" type="button" (click)="returnToCredentials()">
+              Voltar ao login
+            </button>
+          </form>
+        </section>
 
         <p class="login__note">
           A autenticação usa a conta cadastrada no SysProtect. Seu perfil define as funções disponíveis.
@@ -127,6 +179,22 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
       .login__submit {
         margin-top: var(--space-2);
       }
+      .mfa {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+      .mfa__setup {
+        display: flex;
+        align-items: center;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .mfa__secret {
+        margin: 0;
+        overflow-wrap: anywhere;
+        text-align: center;
+      }
       .login__note {
         margin: var(--space-6) 0 0;
         font-size: var(--font-size-xs);
@@ -145,7 +213,12 @@ export class LoginPageComponent {
 
   username = '';
   password = '';
+  mfaCode = '';
   error = signal<string>('');
+  readonly step = signal<'credentials' | 'mfa-setup' | 'mfa-verify'>('credentials');
+  readonly otpauthUri = signal('');
+  readonly totpSecret = signal('');
+  private challengeToken = '';
 
   protected authenticating(): boolean {
     return this.authService.status() === 'authenticating';
@@ -158,14 +231,63 @@ export class LoginPageComponent {
   async onSubmit(): Promise<void> {
     this.error.set('');
     try {
-      await this.authService.login({ username: this.username, password: this.password });
-      this.toast.success('Bem-vindo', 'Sessão iniciada com sucesso.');
-      this.router.navigate([this.authService.hasRole('ADMIN') ? '/dashboard' : '/ocr']);
+      const response = await this.authService.login({
+        username: this.username,
+        password: this.password,
+      });
+      this.password = '';
+      this.challengeToken = response.challengeToken ?? '';
+      if (response.stage === 'MFA_SETUP_REQUIRED') {
+        this.totpSecret.set(response.totpSecret ?? '');
+        this.otpauthUri.set(response.otpauthUri ?? '');
+        this.step.set('mfa-setup');
+        return;
+      }
+      if (response.stage === 'MFA_REQUIRED') {
+        this.totpSecret.set('');
+        this.otpauthUri.set('');
+        this.step.set('mfa-verify');
+        return;
+      }
+      this.finishLogin();
     } catch (err: unknown) {
       const apiError = err as { message?: string };
       this.error.set(apiError?.message || 'Falha ao autenticar. Verifique usuário e senha.');
       this.toast.error('Erro de autenticação', this.error());
     }
+  }
+
+  async completeMfa(): Promise<void> {
+    this.error.set('');
+    try {
+      await this.authService.completeMfa({
+        challengeToken: this.challengeToken,
+        code: this.mfaCode,
+      });
+      this.finishLogin();
+    } catch (err: unknown) {
+      const apiError = err as { message?: string };
+      this.error.set(apiError?.message || 'Código inválido ou expirado. Tente novamente.');
+      this.toast.error('Falha na verificação', this.error());
+    }
+  }
+
+  onMfaCodeInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.mfaCode = input.value.replace(/\D/g, '').slice(0, 6);
+  }
+
+  returnToCredentials(): void {
+    this.challengeToken = '';
+    this.mfaCode = '';
+    this.totpSecret.set('');
+    this.otpauthUri.set('');
+    this.step.set('credentials');
+  }
+
+  private finishLogin(): void {
+    this.toast.success('Bem-vindo', 'Autenticação em duas etapas concluída.');
+    this.router.navigate([this.authService.hasRole('ADMIN') ? '/dashboard' : '/ocr']);
   }
 
 }

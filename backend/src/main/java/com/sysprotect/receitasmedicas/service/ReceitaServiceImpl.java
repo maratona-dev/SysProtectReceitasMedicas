@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.PredicateSpecification;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class ReceitaServiceImpl implements ReceitaService {
     private final MedicoRepository medicoRepository;
     private final MedicamentoRepository medicamentoRepository;
     private final UnidadeGestoraRepository unidadeRepository;
+    private final AppUserRepository appUserRepository;
     private final ReceitaMapper mapper;
     private final ReceitaItemMapper itemMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -42,10 +44,12 @@ public class ReceitaServiceImpl implements ReceitaService {
 
     public ReceitaServiceImpl(ReceitaRepository repository, PacienteRepository pacienteRepository,
             MedicoRepository medicoRepository, MedicamentoRepository medicamentoRepository,
-            UnidadeGestoraRepository unidadeRepository, ReceitaMapper mapper, ReceitaItemMapper itemMapper,
+            UnidadeGestoraRepository unidadeRepository, AppUserRepository appUserRepository,
+            ReceitaMapper mapper, ReceitaItemMapper itemMapper,
             ApplicationEventPublisher eventPublisher, ImagemReceitaStorageService imagemStorageService) {
         this.repository = repository; this.pacienteRepository = pacienteRepository; this.medicoRepository = medicoRepository;
         this.medicamentoRepository = medicamentoRepository; this.unidadeRepository = unidadeRepository;
+        this.appUserRepository = appUserRepository;
         this.mapper = mapper; this.itemMapper = itemMapper;
         this.eventPublisher = eventPublisher;
         this.imagemStorageService = imagemStorageService;
@@ -76,7 +80,11 @@ public class ReceitaServiceImpl implements ReceitaService {
 
     @Override
     public ReceitaResponseDto createComImagem(ReceitaRequestDto dto, byte[] imagem, String nomeOriginal,
-            String contentType) {
+            String contentType, String username) {
+        if (!appUserRepository.existsByUsernameAndUnidadesGestoras_IdAndUnidadesGestoras_AtivoTrue(
+                username, dto.unidadeGestoraId())) {
+            throw new AccessDeniedException("Usuário não possui acesso à unidade gestora informada.");
+        }
         validarDuplicidade(dto);
         String objectKey = imagemStorageService.armazenar(imagem, contentType);
         boolean cleanupAfterRollback = agendarCompensacaoDoUpload(objectKey);

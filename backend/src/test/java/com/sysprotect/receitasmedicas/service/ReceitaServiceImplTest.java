@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaItemRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.ReceitaResponseDto;
@@ -37,6 +38,7 @@ class ReceitaServiceImplTest {
     @Mock MedicoRepository medicoRepository;
     @Mock MedicamentoRepository medicamentoRepository;
     @Mock UnidadeGestoraRepository unidadeRepository;
+    @Mock AppUserRepository appUserRepository;
     @Mock ReceitaMapper mapper;
     @Mock ReceitaItemMapper itemMapper;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -89,6 +91,8 @@ class ReceitaServiceImplTest {
         byte[] imagem = {1, 2, 3};
         when(repository.existsByCodigoReceita("R-IMG")).thenReturn(false);
         when(repository.existsByHashConteudo("HASH-IMG")).thenReturn(false);
+        when(appUserRepository.existsByUsernameAndUnidadesGestoras_IdAndUnidadesGestoras_AtivoTrue(
+                "user", unidadeId)).thenReturn(true);
         when(imagemStorageService.armazenar(imagem, "image/png")).thenReturn("receitas/imagem.png");
         when(mapper.toModel(request)).thenReturn(entity);
         when(pacienteRepository.findById(pacienteId)).thenReturn(Optional.of(new Paciente()));
@@ -100,7 +104,8 @@ class ReceitaServiceImplTest {
         when(mapper.toResponse(entity)).thenReturn(expected);
 
         // Act
-        ReceitaResponseDto result = service.createComImagem(request, imagem, "C:\\uploads\\receita.png", "image/png");
+        ReceitaResponseDto result = service.createComImagem(
+                request, imagem, "C:\\uploads\\receita.png", "image/png", "user");
 
         // Assert
         assertThat(result).isEqualTo(expected);
@@ -120,14 +125,28 @@ class ReceitaServiceImplTest {
         byte[] imagem = {1};
         when(repository.existsByCodigoReceita("R-IMG")).thenReturn(false);
         when(repository.existsByHashConteudo("HASH-IMG")).thenReturn(false);
+        when(appUserRepository.existsByUsernameAndUnidadesGestoras_IdAndUnidadesGestoras_AtivoTrue(
+                "user", request.unidadeGestoraId())).thenReturn(true);
         when(imagemStorageService.armazenar(imagem, "image/png")).thenReturn("receitas/imagem.png");
         when(mapper.toModel(request)).thenReturn(new Receita());
         when(pacienteRepository.findById(request.pacienteId())).thenReturn(Optional.empty());
 
         // Act & Assert
-        assertThatThrownBy(() -> service.createComImagem(request, imagem, "receita.png", "image/png"))
+        assertThatThrownBy(() -> service.createComImagem(request, imagem, "receita.png", "image/png", "user"))
                 .isInstanceOf(RegistroNaoEncontradoException.class);
         verify(imagemStorageService).remover("receitas/imagem.png");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Rejeita imagem quando o usuário não tem acesso à unidade gestora")
+    void createComImagemUnidadeNaoAutorizada() {
+        ReceitaRequestDto request = requisicao(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.createComImagem(request, new byte[] {1}, "receita.png", "image/png", "user"))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(imagemStorageService);
         verify(repository, never()).save(any());
     }
 
