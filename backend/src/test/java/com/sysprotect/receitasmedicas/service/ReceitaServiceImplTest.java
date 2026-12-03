@@ -109,7 +109,8 @@ class ReceitaServiceImplTest {
     @Test @DisplayName("Lista receitas aplicando todos os filtros informados")
     void findAllComFiltros() {
         // Arrange
-        doReturn(Page.empty()).when(repository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
         // Act
         Page<ReceitaResponseDto> result = service.findAll(Pageable.unpaged(), " R- ", SituacaoAnalise.NORMAL,
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
@@ -200,4 +201,60 @@ class ReceitaServiceImplTest {
                 null, pacienteId, medicoId, ugId,
                 List.of(new ReceitaItemRequestDto(medicamentoId, java.math.BigDecimal.ONE, 1, null)));
     }
+
+    @Test
+    @DisplayName("findAll ignora codigo ausente ou em branco e demais filtros nulos")
+    void findAllIgnoraFiltrosOpcionaisAusentes() {
+        // Arrange
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<ReceitaResponseDto> semFiltros = service.findAll(Pageable.unpaged(), null, null, null, null, null);
+        Page<ReceitaResponseDto> codigoEmBranco = service.findAll(Pageable.unpaged(), "   ", null, null, null, null);
+
+        // Assert
+        assertThat(semFiltros).isEmpty();
+        assertThat(codigoEmBranco).isEmpty();
+        verify(repository, times(2)).findBy(any(PredicateSpecification.class), any());
+    }
+
+    @Test
+    @DisplayName("Cria receita vencida e marca validade como invalida")
+    void createReceitaVencida() {
+        // Arrange
+        UUID pacienteId = UUID.randomUUID();
+        UUID medicoId = UUID.randomUUID();
+        UUID unidadeId = UUID.randomUUID();
+        UUID medicamentoId = UUID.randomUUID();
+        ReceitaItemRequestDto itemDto = new ReceitaItemRequestDto(medicamentoId,
+                java.math.BigDecimal.ONE, 1, "1 ao dia");
+        ReceitaRequestDto request = new ReceitaRequestDto("R-VENCIDA", "HASH-VENCIDA",
+                LocalDateTime.now(), LocalDate.now().minusDays(1), null,
+                pacienteId, medicoId, unidadeId, List.of(itemDto));
+        Receita entity = new Receita();
+        ReceitaItem item = new ReceitaItem();
+        ReceitaResponseDto expected = new ReceitaResponseDto(UUID.randomUUID(), "R-VENCIDA",
+                "HASH-VENCIDA", null, null, false, false, SituacaoAnalise.NORMAL,
+                "Normal", null, null, List.of(), List.of());
+        when(repository.existsByCodigoReceita(request.codigoReceita())).thenReturn(false);
+        when(repository.existsByHashConteudo(request.hashConteudo())).thenReturn(false);
+        when(mapper.toModel(request)).thenReturn(entity);
+        when(pacienteRepository.findById(pacienteId)).thenReturn(Optional.of(new Paciente()));
+        when(medicoRepository.findById(medicoId)).thenReturn(Optional.of(new Medico()));
+        when(unidadeRepository.findById(unidadeId)).thenReturn(Optional.of(new UnidadeGestora()));
+        when(medicamentoRepository.findById(medicamentoId)).thenReturn(Optional.of(new Medicamento()));
+        when(itemMapper.toModel(itemDto)).thenReturn(item);
+        when(repository.save(entity)).thenReturn(entity);
+        when(mapper.toResponse(entity)).thenReturn(expected);
+
+        // Act
+        ReceitaResponseDto result = service.create(request);
+
+        // Assert
+        assertThat(result.validadeOk()).isFalse();
+        assertThat(entity.getValidadeOk()).isFalse();
+        verify(eventPublisher).publishEvent(any(com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto.class));
+    }
+
 }

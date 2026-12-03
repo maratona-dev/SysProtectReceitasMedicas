@@ -35,7 +35,8 @@ class CondicaoTesteServiceImplTest {
     @Test @DisplayName("Lista condições usando filtros opcionais")
     void findAllComFiltros() {
         // Arrange
-        doReturn(Page.empty()).when(repository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
         // Act
         Page<CondicaoTesteResponseDto> result = service.findAll(Pageable.unpaged(), UUID.randomUUID(), "crm", true);
         // Assert
@@ -115,4 +116,22 @@ class CondicaoTesteServiceImplTest {
         // Assert
         verify(repository).delete(entity);
     }
+
+    @Test
+    @DisplayName("findAll ignora filtros nulos e valores em branco")
+    void findAllIgnoraFiltrosAusentesOuEmBranco() {
+        // Arrange
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<CondicaoTesteResponseDto> semFiltros = service.findAll(Pageable.unpaged(), null, null, null);
+        Page<CondicaoTesteResponseDto> textoEmBranco = service.findAll(Pageable.unpaged(), null, "   ", null);
+
+        // Assert
+        assertThat(semFiltros).isEmpty();
+        assertThat(textoEmBranco).isEmpty();
+        verify(repository, times(2)).findBy(any(PredicateSpecification.class), any());
+    }
+
 }
