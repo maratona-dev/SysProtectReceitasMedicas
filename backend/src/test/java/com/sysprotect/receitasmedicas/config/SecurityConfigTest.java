@@ -19,6 +19,7 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 
 import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 import com.sysprotect.receitasmedicas.security.JwtAuthenticationFilter;
@@ -101,5 +102,20 @@ class SecurityConfigTest {
         var source = config.corsConfigurationSource();
 
         assertThat(source).isNotNull();
+    }
+
+    @Test
+    @DisplayName("SecurityConfig - mantém o filtro JWT apenas na cadeia de segurança")
+    void jwtFilterServletRegistrationIsDisabled() {
+        // Arrange
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+
+        // Act
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                config.jwtFilterServletRegistration();
+
+        // Assert
+        assertThat(registration.isEnabled()).isFalse();
+        assertThat(registration.getFilter()).isSameAs(jwtAuthenticationFilter);
     }
 }

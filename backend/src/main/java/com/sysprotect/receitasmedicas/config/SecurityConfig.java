@@ -1,10 +1,13 @@
+
 package com.sysprotect.receitasmedicas.config;
 
 import java.util.List;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -16,6 +19,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -47,35 +51,42 @@ public class SecurityConfig {
             throws Exception {
 
         http
-            // Configuração de CORS para o frontend Angular.
+            // Configuração de CORS.
             .cors(cors ->
                 cors.configurationSource(corsConfigurationSource)
             )
 
-            // A API utiliza JWT, portanto não depende de sessão HTTP.
+            // API stateless utilizando JWT.
             .csrf(csrf -> csrf.disable())
 
-            // Permite o funcionamento de consoles compatíveis com frames,
-            // como o H2 Console, caso seja utilizado no desenvolvimento.
+            // Cabeçalhos de segurança.
             .headers(headers ->
                 headers.frameOptions(
                     HeadersConfigurer.FrameOptionsConfig::sameOrigin
                 )
             )
 
+            // Não cria sessões HTTP.
             .sessionManagement(session ->
                 session.sessionCreationPolicy(
                     SessionCreationPolicy.STATELESS
                 )
             )
 
-            // Regras de autorização dos endpoints.
+            // Tratamento de autenticação.
+            .exceptionHandling(exceptions ->
+                exceptions.authenticationEntryPoint(
+                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
+                )
+            )
+
+            // Regras de autorização.
             .authorizeHttpRequests(authorize -> authorize
 
-                // Requisições de preflight do CORS.
+                // Preflight CORS.
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                // Console H2 para ambiente de desenvolvimento.
+                // Console H2.
                 .requestMatchers("/h2-console/**").permitAll()
 
                 // Documentação da API.
@@ -87,23 +98,26 @@ public class SecurityConfig {
                     "/webjars/**"
                 ).permitAll()
 
-                // Autenticação e emissão de tokens.
+                // Autenticação.
                 .requestMatchers("/api/v1/auth/**").permitAll()
 
-                // Endpoint de saúde do Actuator.
-                .requestMatchers("/actuator/health").permitAll()
+                // Actuator: health, liveness e readiness.
+                .requestMatchers(
+                    "/actuator/health",
+                    "/actuator/health/**"
+                ).permitAll()
 
-                // Endpoints administrativos exigem a role ADMIN.
+                // Administração.
                 .requestMatchers("/admin/**").hasRole("ADMIN")
 
                 // Demais endpoints exigem autenticação.
                 .anyRequest().authenticated()
             )
 
-            // Provedor responsável por autenticar usuários.
+            // Provedor de autenticação.
             .authenticationProvider(authenticationProvider())
 
-            // Executa o filtro JWT antes do filtro de autenticação padrão.
+            // Filtro JWT.
             .addFilterBefore(
                 jwtAuthenticationFilter,
                 UsernamePasswordAuthenticationFilter.class
@@ -163,6 +177,17 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterServletRegistration() {
+
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+            new FilterRegistrationBean<>(jwtAuthenticationFilter);
+
+        registration.setEnabled(false);
+
+        return registration;
     }
 
     @Bean

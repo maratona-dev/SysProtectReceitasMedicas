@@ -19,7 +19,7 @@ VALUES
     (
         'user',
         '$2a$10$r.onnlwQHsdFcNZSOu7ZYOvkc5i9o8MVlpiaU9U6MxCWyon0eXXzK',
-        'Student One',
+        'User One',
         TRUE
     );
 
