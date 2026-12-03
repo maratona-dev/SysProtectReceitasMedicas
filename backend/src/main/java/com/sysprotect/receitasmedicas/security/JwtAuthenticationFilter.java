@@ -112,7 +112,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
 
         boolean skip =
-                path.startsWith("/api/v1/auth/") ||
+                path.equals("/api/v1/auth/login") ||
+                path.equals("/api/v1/auth/refresh") ||
+                path.equals("/api/v1/auth/logout") ||
                 path.startsWith("/swagger-ui") ||
                 path.startsWith("/v3/api-docs") ||
                 path.startsWith("/h2-console");
