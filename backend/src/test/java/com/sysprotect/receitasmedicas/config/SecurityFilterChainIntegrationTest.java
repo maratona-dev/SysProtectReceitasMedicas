@@ -1,4 +1,3 @@
-
 package com.sysprotect.receitasmedicas.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +27,11 @@ import org.springframework.test.web.servlet.MvcResult;
         "spring.datasource.password=",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+
+        // Health indicators externos não devem depender de serviços locais.
         "management.health.db.enabled=false",
+        "management.health.rabbit.enabled=false",
+
         "jwt.secret=Docker-K8S-Debian#2027!Ganhar)Muito_$$$!!!Loester-Lindo-TKD@@"
 })
 @AutoConfigureMockMvc

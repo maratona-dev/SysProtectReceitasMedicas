@@ -7,6 +7,10 @@ https://aistudio.google.com/docs/api-key
 
 ```
 
+```
+mvn -B clean verify
+```
+
 # ATENÇÃO TEM QUE DEFINIR A VARIAVEL DE AMBIENTE COMO SECRETS
 ```
 
