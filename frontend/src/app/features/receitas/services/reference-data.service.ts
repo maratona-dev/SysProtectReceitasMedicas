@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { Page } from '../../../core/models/page.model';
 
@@ -29,6 +29,23 @@ export class ReferenceDataService {
 
   unidadesDoUsuario(): Observable<LookupOption[]> {
     return this.http.get<LookupOption[]>(`${this.base}/unidades-gestoras/mine`);
+  }
+
+  unidadesAtivas(): Observable<LookupOption[]> {
+    const params = new HttpParams()
+      .set('page', '0')
+      .set('size', '100')
+      .set('ativo', 'true');
+    return this.http
+      .get<Page<{ id: string; codigo: string; nome: string }>>(
+        `${this.base}/unidades-gestoras`,
+        { params },
+      )
+      .pipe(map((page) => page.content.map((unit) => ({
+        id: unit.id,
+        label: unit.nome,
+        detail: unit.codigo,
+      }))));
   }
 
   private lookupPage(resource: string): Observable<Page<LookupOption>> {

@@ -159,9 +159,8 @@ export const routes: Routes = [
       },
       {
         path: 'regras',
-        canMatch: [adminMatchGuard],
-        canActivateChild: [adminGuard],
         redirectTo: 'condicoes-teste',
+        pathMatch: 'full',
       },
       {
         path: 'auditoria',

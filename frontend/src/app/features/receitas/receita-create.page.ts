@@ -1,5 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import {
@@ -18,10 +18,11 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import { InputComponent } from '../../shared/components/input/input.component';
 import { AlertComponent } from '../../shared/components/alert/alert.component';
 import { ToastService } from '../../shared/services/toast.service';
+import { LookupOption, ReferenceDataService } from './services/reference-data.service';
 
 @Component({
   selector: 'app-receita-create',
-  imports: [CommonModule, ReactiveFormsModule, PageHeaderComponent, ButtonComponent, InputComponent, AlertComponent],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, PageHeaderComponent, ButtonComponent, InputComponent, AlertComponent],
   template: `
     <div class="receita-create">
       <app-page-header
@@ -36,6 +37,12 @@ import { ToastService } from '../../shared/services/toast.service';
       <app-alert *ngIf="formError()" variant="error" [closable]="false">
         {{ formError() }}
       </app-alert>
+      <app-alert *ngIf="referencesError()" variant="error" [closable]="false">
+        {{ referencesError() }}
+      </app-alert>
+      <div *ngIf="referencesLoading()" class="alert alert-info" role="status">
+        Carregando pacientes, médicos, unidades e medicamentos…
+      </div>
 
       <form [formGroup]="form()" class="create__form" (ngSubmit)="onSubmit()">
         <div class="create__section">
@@ -77,26 +84,31 @@ import { ToastService } from '../../shared/services/toast.service';
         <div class="create__section">
           <h3 class="create__section-title">Pessoa envolvida</h3>
           <div class="create__grid">
-            <app-input
-              label="ID do paciente *"
-              placeholder="UUID do paciente"
-              formControlName="pacienteId"
-              hint="Endpoint de pacientes não implementado no backend"
-            ></app-input>
-
-            <app-input
-              label="ID do médico *"
-              placeholder="UUID do médico"
-              formControlName="medicoId"
-              hint="Endpoint de médicos não implementado no backend"
-            ></app-input>
-
-            <app-input
-              label="ID da unidade gestora *"
-              placeholder="UUID da unidade gestora"
-              formControlName="unidadeGestoraId"
-              hint="Endpoint de unidades gestoras não implementado no backend"
-            ></app-input>
+            <div>
+              <label class="form-label" for="pacienteId">Paciente *</label>
+              <select id="pacienteId" class="form-select" formControlName="pacienteId">
+                <option value="">Selecione um paciente</option>
+                <option *ngFor="let patient of patients()" [value]="patient.id">{{ patient.label }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="medicoId">Médico *</label>
+              <select id="medicoId" class="form-select" formControlName="medicoId">
+                <option value="">Selecione um médico</option>
+                <option *ngFor="let doctor of doctors()" [value]="doctor.id">
+                  {{ doctor.label }}{{ doctor.detail ? ' — ' + doctor.detail : '' }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="unidadeGestoraId">Unidade gestora *</label>
+              <select id="unidadeGestoraId" class="form-select" formControlName="unidadeGestoraId">
+                <option value="">Selecione uma unidade</option>
+                <option *ngFor="let unit of units()" [value]="unit.id">
+                  {{ unit.label }}{{ unit.detail ? ' — ' + unit.detail : '' }}
+                </option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -106,11 +118,15 @@ import { ToastService } from '../../shared/services/toast.service';
           <div class="items-list">
             @for (item of items(); track $index) {
               <div class="item-row">
-                <app-input
-                  label="ID do medicamento *"
-                  placeholder="UUID"
-                  [formControl]="item.medicamentoId"
-                ></app-input>
+                <div>
+                  <label class="form-label" [for]="'medicamento-' + $index">Medicamento *</label>
+                  <select class="form-select" [id]="'medicamento-' + $index" [formControl]="item.medicamentoId">
+                    <option value="">Selecione um medicamento</option>
+                    <option *ngFor="let medicine of medicines()" [value]="medicine.id">
+                      {{ medicine.label }}{{ medicine.detail ? ' — ' + medicine.detail : '' }}
+                    </option>
+                  </select>
+                </div>
                 <app-input
                   label="Dosagem prescrita *"
                   placeholder="Ex: 500"
@@ -160,11 +176,6 @@ import { ToastService } from '../../shared/services/toast.service';
           </button>
         </div>
 
-        <p class="create__note">
-          <strong>Nota:</strong> os selects de paciente, médico, medicamento e unidade gestora
-          dependem de endpoints que ainda não estão implementados no backend. Os IDs devem ser
-          informados manualmente (UUID).
-        </p>
       </form>
     </div>
   `,
@@ -232,15 +243,40 @@ import { ToastService } from '../../shared/services/toast.service';
     `,
   ],
 })
-export class ReceitaCreatePageComponent {
+export class ReceitaCreatePageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly receitaService = inject(ReceitaService);
+  private readonly referenceService = inject(ReferenceDataService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
   readonly form = signal<FormGroup>(this.createForm());
   readonly submitting = signal(false);
   readonly formError = signal<string>('');
+  readonly referencesError = signal<string>('');
+  readonly referencesLoading = signal(true);
+  readonly patients = signal<LookupOption[]>([]);
+  readonly doctors = signal<LookupOption[]>([]);
+  readonly units = signal<LookupOption[]>([]);
+  readonly medicines = signal<LookupOption[]>([]);
+
+  async ngOnInit(): Promise<void> {
+    const results = await Promise.allSettled([
+      firstValueFrom(this.referenceService.pacientes()),
+      firstValueFrom(this.referenceService.medicos()),
+      firstValueFrom(this.referenceService.unidadesAtivas()),
+      firstValueFrom(this.referenceService.medicamentos()),
+    ]);
+    const [patients, doctors, units, medicines] = results;
+    if (patients.status === 'fulfilled') this.patients.set(patients.value.content);
+    if (doctors.status === 'fulfilled') this.doctors.set(doctors.value.content);
+    if (units.status === 'fulfilled') this.units.set(units.value);
+    if (medicines.status === 'fulfilled') this.medicines.set(medicines.value.content);
+    if (results.some((result) => result.status === 'rejected')) {
+      this.referencesError.set('Não foi possível carregar todos os cadastros. Atualize a página ou contate o administrador.');
+    }
+    this.referencesLoading.set(false);
+  }
 
   private createForm(): FormGroup {
     return this.fb.group({
@@ -301,6 +337,7 @@ export class ReceitaCreatePageComponent {
 
   async onSubmit(): Promise<void> {
     this.formError.set('');
+    if (this.referencesError()) return;
     if (this.form().invalid) {
       this.form().markAllAsTouched();
       return;
@@ -312,7 +349,7 @@ export class ReceitaCreatePageComponent {
     const request: ReceitaRequest = {
       codigoReceita: raw.codigoReceita,
       hashConteudo: raw.hashConteudo,
-      dataEmissao: raw.dataEmissao,
+      dataEmissao: raw.dataEmissao.length === 16 ? `${raw.dataEmissao}:00` : raw.dataEmissao,
       dataValidade: raw.dataValidade,
       assinaturaDigital: raw.assinaturaDigital || undefined,
       pacienteId: raw.pacienteId,
@@ -321,7 +358,7 @@ export class ReceitaCreatePageComponent {
       itens: (raw.itens ?? []).map((i) => ({
         medicamentoId: i.medicamentoId,
         dosagemPrescrita: i.dosagemPrescrita,
-        quantidade: i.quantidade,
+        quantidade: Number(i.quantidade),
         posologia: i.posologia || undefined,
       })),
     };

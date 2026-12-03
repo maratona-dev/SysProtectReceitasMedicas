@@ -11,6 +11,7 @@ import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 
 @Component({
   selector: 'app-receita-detail',
@@ -49,6 +50,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         [message]="error()?.message || 'Tente novamente.'"
         (retry)="load(receitaId())"
       ></app-error-state>
+      <div *ngIf="enumError()" class="alert alert-warning" role="status">{{ enumError() }}</div>
 
       <app-page-header *ngIf="receita() && !loading() && error() === null" title="Receita" [subtitle]="receita()!.codigoReceita">
         <div slot="actions">
@@ -79,7 +81,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
             <label class="receita__label">Situação de análise</label>
             <div>
               <app-badge [variant]="badgeVariant(receita()!.situacaoAnalise)">
-                {{ situationLabel(receita()!.situacaoAnalise) }}
+                {{ receita()!.descricaoSituacao || situationLabel(receita()!.situacaoAnalise) }}
               </app-badge>
             </div>
           </div>
@@ -192,7 +194,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
               [(ngModel)]="selectedSituation"
               [ngModelOptions]="{ standalone: true }"
             >
-              <option *ngFor="let option of situationOptions" [ngValue]="option.value">
+              <option *ngFor="let option of situationOptions()" [ngValue]="option.value">
                 {{ option.label }}
               </option>
             </select>
@@ -319,6 +321,7 @@ export class ReceitaDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly receitaService = inject(ReceitaService);
+  private readonly enumCatalogService = inject(EnumCatalogService);
   readonly authService = inject(AuthService);
   private readonly toast = inject(ToastService);
 
@@ -326,17 +329,25 @@ export class ReceitaDetailPageComponent implements OnInit {
   readonly error = signal<{ message: string } | null>(null);
   readonly receita = signal<ReceitaResponse | null>(null);
   readonly savingSituation = signal(false);
+  readonly situationOptions = signal<{ value: SituacaoAnalise; label: string }[]>([]);
+  readonly situationLabels = signal<Record<string, string>>({});
+  readonly enumError = signal('');
   private readonly receitaId = signal<string>('');
   selectedSituation: SituacaoAnalise = 'NORMAL';
-  readonly situationOptions: { value: SituacaoAnalise; label: string }[] = [
-    { value: 'NORMAL', label: 'Normal' },
-    { value: 'SUSPEITA', label: 'Suspeita' },
-    { value: 'FRAUDE_A_CONFIRMAR', label: 'Fraude a confirmar' },
-    { value: 'FRAUDE_CONFIRMADA', label: 'Fraude confirmada' },
-    { value: 'FALSO_POSITIVO', label: 'Falso positivo' },
-  ];
 
   ngOnInit(): void {
+    this.enumCatalogService.listar().subscribe({
+      next: (catalog) => {
+        this.situationLabels.set(
+          Object.fromEntries(catalog.situacoesAnalise.map((item) => [item.codigo, item.descricao])),
+        );
+        this.situationOptions.set(catalog.situacoesAnalise.map((item) => ({
+          value: item.codigo as SituacaoAnalise,
+          label: item.descricao,
+        })));
+      },
+      error: () => this.enumError.set('Não foi possível carregar as opções de situação da receita.'),
+    });
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.receitaId.set(id);
@@ -382,14 +393,7 @@ export class ReceitaDetailPageComponent implements OnInit {
   }
 
   protected situationLabel(s: string): string {
-    const labels: Record<SituacaoAnalise, string> = {
-      NORMAL: 'Normal',
-      SUSPEITA: 'Suspeita',
-      FRAUDE_A_CONFIRMAR: 'Fraude a Confirmar',
-      FRAUDE_CONFIRMADA: 'Fraude Confirmada',
-      FALSO_POSITIVO: 'Falso Positivo',
-    };
-    return labels[s as SituacaoAnalise] || s;
+    return this.situationLabels()[s] ?? s;
   }
 
   protected badgeVariant(s: string): 'default' | 'success' | 'warning' | 'error' | 'info' {
