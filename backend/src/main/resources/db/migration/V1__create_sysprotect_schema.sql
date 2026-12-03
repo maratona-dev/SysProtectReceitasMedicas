@@ -366,3 +366,15 @@ CREATE TABLE receita_processamentos (
 
 CREATE INDEX idx_receita_processamentos_status
     ON receita_processamentos (status);
+
+CREATE TABLE audit_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_username VARCHAR(255) NOT NULL,
+    http_method VARCHAR(10) NOT NULL,
+    request_path VARCHAR(512) NOT NULL,
+    response_status INTEGER NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_audit_log_created_at ON audit_log (created_at DESC);
+CREATE INDEX idx_audit_log_actor_username ON audit_log (actor_username);

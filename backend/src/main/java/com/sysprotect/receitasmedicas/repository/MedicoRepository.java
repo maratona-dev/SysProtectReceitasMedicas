@@ -11,4 +11,7 @@ public interface MedicoRepository
         extends JpaRepository<Medico, UUID>,
                 JpaSpecificationExecutor<Medico> {
 
+    boolean existsByCrmAndUfCrm(String crm, String ufCrm);
+
+    boolean existsByCrmAndUfCrmAndIdNot(String crm, String ufCrm, UUID id);
 }

@@ -4,6 +4,9 @@ import { noAuthGuard } from './core/guards/no-auth.guard';
 import { adminGuard, adminMatchGuard } from './core/guards/admin.guard';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
 import { FeaturePlaceholderPageComponent } from './shared/components/feature-placeholder/feature-placeholder.page';
+import { AdminCatalogPageComponent } from './features/admin/admin-catalog.page';
+import { UsersPageComponent } from './features/admin/users.page';
+import { AuditPageComponent } from './features/admin/audit.page';
 
 export const routes: Routes = [
   // --- Área pública (sem layout autenticado) ---
@@ -74,43 +77,64 @@ export const routes: Routes = [
         path: 'pacientes',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Pacientes',
-          subtitle: 'Cadastro e consulta de pacientes',
-          status: 'SEM_ENDPOINT',
-          detail:
-            'O backend possui serviço e repositório de Paciente, mas não expõe controller HTTP. ' +
-            'Rota e componente estão prontos para consumir o endpoint quando implementado.',
-        },
+        component: AdminCatalogPageComponent,
+        data: { title: 'Pacientes', catalog: 'pacientes' },
       },
       {
         path: 'medicos',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Médicos',
-          subtitle: 'Cadastro e consulta de médicos',
-          status: 'SEM_ENDPOINT',
-          detail:
-            'O backend possui serviço e repositório de Médico, mas não expõe controller HTTP. ' +
-            'Rota e componente estão prontos para consumir o endpoint quando implementado.',
-        },
+        component: AdminCatalogPageComponent,
+        data: { title: 'Médicos', catalog: 'medicos' },
       },
       {
         path: 'medicamentos',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Medicamentos',
-          subtitle: 'Cadastro e consulta de medicamentos',
-          status: 'SEM_ENDPOINT',
-          detail:
-            'O backend possui serviço e repositório de Medicamento, mas não expõe controller HTTP. ' +
-            'Rota e componente estão prontos para consumir o endpoint quando implementado.',
-        },
+        component: AdminCatalogPageComponent,
+        data: { title: 'Medicamentos', catalog: 'medicamentos' },
+      },
+      {
+        path: 'unidades-gestoras',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Unidades gestoras', catalog: 'unidades-gestoras' },
+      },
+      {
+        path: 'tipos-fraude',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Tipos de fraude', catalog: 'tipos-fraude' },
+      },
+      {
+        path: 'taloes-ativos',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Talões ativos', catalog: 'taloes-ativos' },
+      },
+      {
+        path: 'taloes-suspensos',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Talões suspensos', catalog: 'taloes-suspensos' },
+      },
+      {
+        path: 'condicoes-teste',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Condições de teste', catalog: 'condicoes-teste' },
+      },
+      {
+        path: 'cenarios-teste',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
+        component: AdminCatalogPageComponent,
+        data: { title: 'Cenários de teste', catalog: 'cenarios-teste' },
       },
       {
         path: 'analises',
@@ -130,43 +154,21 @@ export const routes: Routes = [
         path: 'usuarios',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Usuários',
-          subtitle: 'Gerenciamento de usuários e perfis',
-          status: 'SEM_ENDPOINT',
-          detail:
-            'Apenas para o perfil ADMIN. O backend possui serviço e repositório de AppUser, ' +
-            'mas não expõe controller HTTP. Rota e componente estão prontos.',
-        },
+        component: UsersPageComponent,
+        data: { title: 'Usuários - SysProtect' },
       },
       {
         path: 'regras',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Regras de Detecção',
-          subtitle: 'Cenários e condições de teste de fraude',
-          status: 'DISPONIVEL',
-          detail:
-            'Os endpoints /api/v1/cenarios-teste e /api/v1/condicoes-teste estão implementados ' +
-            '(escrita restrita ao perfil ADMIN). A interface dedicada depende de service frontend.',
-        },
+        redirectTo: 'condicoes-teste',
       },
       {
         path: 'auditoria',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Auditoria',
-          subtitle: 'Log de operações e alterações',
-          status: 'SEM_ENDPOINT',
-          detail:
-            'Não há serviço nem controller de auditoria implementados no backend. ' +
-            'Estrutura aguardando definição do contrato.',
-        },
+        component: AuditPageComponent,
+        data: { title: 'Auditoria - SysProtect' },
       },
     ],
   },

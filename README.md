@@ -367,6 +367,16 @@ Após validar os dados, o backend armazena a imagem no MinIO, registra a chave e
 
 Consulte o processamento em `GET /api/v1/receitas/{id}/processamento`. Para reenfileirar um item com erro, use `POST /api/v1/receitas/{id}/processamento/reprocessar`.
 
+Usuários autenticados podem consultar opções mínimas para preencher o formulário OCR em `GET /api/v1/pacientes/lookup`, `GET /api/v1/medicos/lookup`, `GET /api/v1/medicamentos/lookup` e `GET /api/v1/unidades-gestoras/mine`. A consulta de pacientes não retorna CPF, e a consulta de unidades considera somente os vínculos ativos do usuário.
+
+### Cadastros, perfis, enumerações e auditoria
+
+Os endpoints paginados de pacientes, médicos, medicamentos, unidades gestoras e tipos de fraude ficam em `/api/v1/pacientes`, `/api/v1/medicos`, `/api/v1/medicamentos`, `/api/v1/unidades-gestoras` e `/api/v1/tipos-fraude`. Cenários, condições e talões também usam seus endpoints `/api/v1/cenarios-teste`, `/api/v1/condicoes-teste`, `/api/v1/taloes-ativos` e `/api/v1/taloes-suspensos`. As operações de manutenção são restritas ao perfil `ROLE_ADMIN`; as telas administrativas não disponibilizam exclusão.
+
+O gerenciamento de usuários usa `GET`, `POST` e `PUT` em `/api/v1/usuarios`, com perfis disponíveis em `GET /api/v1/roles`. Senhas são armazenadas com BCrypt e nunca fazem parte das respostas; contas são desativadas pelo campo `enabled`. Os endpoints administrativos exigem `ROLE_ADMIN`.
+
+`GET /api/v1/enums` retorna os códigos estáveis e suas descrições legíveis para situação de análise, categoria de fraude, tipo de receita e estado do processamento. `GET /api/v1/auditoria` lista operações de escrita paginadas e filtráveis. A auditoria registra usuário, método, caminho, status HTTP e data, sem armazenar corpo, query string ou credenciais da requisição.
+
 Configure `GOOGLE_GENAI_ENABLED=true`, `GOOGLE_API_KEY` e `GOOGLE_GENAI_MODEL` para habilitar o Gemini. O modelo padrão é `gemini-4-hydrogen`; escolha um identificador permitido para sua API key e disponibilidade do Gemini API. Com a integração desabilitada, a aplicação ainda inicia, mas um processamento de imagem termina no estado `ERRO` até que o Gemini seja configurado.
 
 ### Funcionalidades previstas

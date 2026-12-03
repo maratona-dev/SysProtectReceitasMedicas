@@ -26,6 +26,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.sysprotect.receitasmedicas.security.JwtAuthenticationFilter;
+import com.sysprotect.receitasmedicas.security.AuditLoggingFilter;
 import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 
 @Configuration
@@ -34,13 +35,16 @@ import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final AuditLoggingFilter auditLoggingFilter;
     private final CustomUserDetailsService userDetailsService;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            AuditLoggingFilter auditLoggingFilter,
             CustomUserDetailsService userDetailsService) {
 
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.auditLoggingFilter = auditLoggingFilter;
         this.userDetailsService = userDetailsService;
     }
 
@@ -121,6 +125,11 @@ public class SecurityConfig {
             .addFilterBefore(
                 jwtAuthenticationFilter,
                 UsernamePasswordAuthenticationFilter.class
+            )
+
+            .addFilterBefore(
+                auditLoggingFilter,
+                JwtAuthenticationFilter.class
             );
 
         return http.build();
@@ -187,6 +196,14 @@ public class SecurityConfig {
 
         registration.setEnabled(false);
 
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<AuditLoggingFilter> auditFilterServletRegistration() {
+        FilterRegistrationBean<AuditLoggingFilter> registration =
+            new FilterRegistrationBean<>(auditLoggingFilter);
+        registration.setEnabled(false);
         return registration;
     }
 

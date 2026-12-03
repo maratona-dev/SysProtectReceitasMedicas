@@ -188,11 +188,16 @@ export class SidebarComponent {
     { label: 'Pacientes', icon: '👤', url: '/pacientes', role: 'ADMIN' },
     { label: 'Médicos', icon: '👨‍⚕️', url: '/medicos', role: 'ADMIN' },
     { label: 'Medicamentos', icon: '💊', url: '/medicamentos', role: 'ADMIN' },
+    { label: 'Unidades gestoras', icon: '🏥', url: '/unidades-gestoras', role: 'ADMIN' },
+    { label: 'Tipos de fraude', icon: '⚠️', url: '/tipos-fraude', role: 'ADMIN' },
     { label: 'Receitas', icon: '📋', url: '/receitas', role: 'ADMIN' },
+    { label: 'Talões ativos', icon: '📗', url: '/taloes-ativos', role: 'ADMIN' },
+    { label: 'Talões suspensos', icon: '📕', url: '/taloes-suspensos', role: 'ADMIN' },
     { label: 'Análises', icon: '🔬', url: '/analises', role: 'ADMIN' },
     { label: 'Fraudes', icon: '⚠️', url: '/fraudes', role: 'ADMIN' },
     { label: 'Usuários', icon: '👥', url: '/usuarios', role: 'ADMIN' },
-    { label: 'Regras', icon: '⚙️', url: '/regras', role: 'ADMIN' },
+    { label: 'Condições de teste', icon: '⚙️', url: '/condicoes-teste', role: 'ADMIN' },
+    { label: 'Cenários de teste', icon: '🧪', url: '/cenarios-teste', role: 'ADMIN' },
     { label: 'Auditoria', icon: '📜', url: '/auditoria', role: 'ADMIN' },
   ];
 

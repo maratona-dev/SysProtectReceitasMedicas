@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,6 +47,7 @@ public class ReceitaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Lista receitas paginadas com filtros opcionais")
     public ResponseEntity<Page<ReceitaResponseDto>> listar(
             @PageableDefault(size = 20, sort = "dataEmissao") Pageable pageable,
@@ -59,12 +61,14 @@ public class ReceitaController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Busca detalhes completos de uma receita pelo ID")
     public ResponseEntity<ReceitaResponseDto> buscarPorId(@PathVariable UUID id) {
         return ResponseEntity.ok(receitaService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Cadastra uma receita, executa validações síncronas e envia para análise assíncrona via RabbitMQ")
     public ResponseEntity<ReceitaResponseDto> criar(@Valid @RequestBody ReceitaRequestDto request) {
         ReceitaResponseDto created = receitaService.create(request);
@@ -76,6 +80,7 @@ public class ReceitaController {
     }
 
     @PostMapping(value = "/com-imagem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @Operation(summary = "Cadastra uma receita com imagem para leitura OCR e análise assíncrona")
     public ResponseEntity<ReceitaProcessamentoResponseDto> criarComImagem(
             @Valid @RequestPart("dados") ReceitaRequestDto request,
@@ -90,6 +95,7 @@ public class ReceitaController {
     }
 
     @PatchMapping("/{id}/situacao")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Atualiza a situação de análise de uma receita")
     public ResponseEntity<ReceitaResponseDto> atualizarSituacao(
             @PathVariable UUID id,
@@ -98,6 +104,7 @@ public class ReceitaController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Exclui uma receita")
     public ResponseEntity<Void> excluir(@PathVariable UUID id) {
         receitaService.delete(id);

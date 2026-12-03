@@ -23,6 +23,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 
 import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 import com.sysprotect.receitasmedicas.security.JwtAuthenticationFilter;
+import com.sysprotect.receitasmedicas.security.AuditLoggingFilter;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Testes do SecurityConfig")
@@ -32,12 +33,15 @@ class SecurityConfigTest {
     private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Mock
+    private AuditLoggingFilter auditLoggingFilter;
+
+    @Mock
     private CustomUserDetailsService userDetailsService;
 
     @Test
     @DisplayName("SecurityConfig - passwordEncoder retorna BCryptPasswordEncoder")
     void passwordEncoderTest() throws Exception {
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
         PasswordEncoder encoder = config.passwordEncoder();
 
         assertThat(encoder).isInstanceOf(BCryptPasswordEncoder.class);
@@ -46,7 +50,7 @@ class SecurityConfigTest {
     @Test
     @DisplayName("SecurityConfig - authenticationProvider retorna DaoAuthenticationProvider configurado")
     void authenticationProviderTest() throws Exception {
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
         DaoAuthenticationProvider provider = config.authenticationProvider();
 
         assertThat(provider).isNotNull();
@@ -56,7 +60,7 @@ class SecurityConfigTest {
     @Test
     @DisplayName("SecurityConfig - authenticationProvider autentica usuario com sucesso")
     void authenticationProviderAuthenticatesSuccessfully() throws Exception {
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
         DaoAuthenticationProvider provider = config.authenticationProvider();
 
         PasswordEncoder passwordEncoder = config.passwordEncoder();
@@ -89,7 +93,7 @@ class SecurityConfigTest {
         AuthenticationManager manager = mock(AuthenticationManager.class);
         when(configuration.getAuthenticationManager()).thenReturn(manager);
 
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
         AuthenticationManager result = config.authenticationManager(configuration);
 
         assertThat(result).isEqualTo(manager);
@@ -98,7 +102,7 @@ class SecurityConfigTest {
     @Test
     @DisplayName("SecurityConfig - corsConfigurationSource configurado")
     void corsConfigurationSourceTest() throws Exception {
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
         var source = config.corsConfigurationSource();
 
         assertThat(source).isNotNull();
@@ -108,7 +112,7 @@ class SecurityConfigTest {
     @DisplayName("SecurityConfig - mantém o filtro JWT apenas na cadeia de segurança")
     void jwtFilterServletRegistrationIsDisabled() {
         // Arrange
-        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, userDetailsService);
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
 
         // Act
         FilterRegistrationBean<JwtAuthenticationFilter> registration =
@@ -117,5 +121,17 @@ class SecurityConfigTest {
         // Assert
         assertThat(registration.isEnabled()).isFalse();
         assertThat(registration.getFilter()).isSameAs(jwtAuthenticationFilter);
+    }
+
+    @Test
+    @DisplayName("SecurityConfig - mantém o filtro de auditoria apenas na cadeia de segurança")
+    void auditFilterServletRegistrationIsDisabled() {
+        SecurityConfig config = new SecurityConfig(jwtAuthenticationFilter, auditLoggingFilter, userDetailsService);
+
+        FilterRegistrationBean<AuditLoggingFilter> registration =
+                config.auditFilterServletRegistration();
+
+        assertThat(registration.isEnabled()).isFalse();
+        assertThat(registration.getFilter()).isSameAs(auditLoggingFilter);
     }
 }

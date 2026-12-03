@@ -1,9 +1,11 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ReceitaService } from './services/receita.service';
 import { OcrService } from './services/ocr.service';
+import { LookupOption, ReferenceDataService } from './services/reference-data.service';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 import {
   ReceitaProcessamentoResponse,
   ReceitaRequest,
@@ -11,7 +13,6 @@ import {
 import { ToastService } from '../../shared/services/toast.service';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/bmp']);
 
 @Component({
@@ -25,6 +26,10 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
           <h1>Enviar receita médica</h1>
           <p>Envie uma foto, revise os dados lidos e confirme o cadastro para análise.</p>
         </div>
+        <p *ngIf="referencesLoading()" class="form-hint">Carregando cadastros disponíveis…</p>
+        <p *ngIf="!referencesLoading() && !units().length" class="form-hint">
+          Sua conta não possui uma unidade gestora ativa. Solicite a associação ao administrador.
+        </p>
       </header>
 
       <div *ngIf="error()" class="alert alert-danger" role="alert">{{ error() }}</div>
@@ -37,7 +42,7 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
           <dl>
             <div><dt>Código</dt><dd>{{ created()?.codigoReceita }}</dd></div>
             <div><dt>Protocolo</dt><dd class="mono">{{ created()?.receitaId }}</dd></div>
-            <div><dt>Processamento</dt><dd>{{ created()?.status }}</dd></div>
+            <div><dt>Processamento</dt><dd>{{ processingStatusLabels()[created()?.status ?? ''] ?? created()?.status }}</dd></div>
           </dl>
           <button type="button" class="btn btn-primary" (click)="startAnother()">
             Enviar outra receita
@@ -115,26 +120,41 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
             <div class="form-section">
               <h3>Vínculos no cadastro</h3>
               <p class="form-hint">
-                Para salvar, a API exige IDs de paciente, médico, unidade gestora e medicamento
-                já cadastrados. Solicite esses UUIDs ao administrador; o backend ainda não expõe
-                consultas desses cadastros.
+                Selecione os cadastros já existentes. As opções exibidas respeitam os vínculos e
+                as unidades gestoras associados à sua conta.
               </p>
               <div class="form-grid">
                 <label class="field">
-                  <span>UUID do paciente</span>
-                  <input class="form-control mono" formControlName="pacienteId" placeholder="00000000-0000-4000-8000-000000000000">
+                  <span>Paciente</span>
+                  <select class="form-select" formControlName="pacienteId" [disabled]="referencesLoading()">
+                    <option value="">Selecione um paciente</option>
+                    <option *ngFor="let option of patients()" [value]="option.id">{{ option.label }}</option>
+                  </select>
                 </label>
                 <label class="field">
-                  <span>UUID do médico</span>
-                  <input class="form-control mono" formControlName="medicoId" placeholder="00000000-0000-4000-8000-000000000000">
+                  <span>Médico</span>
+                  <select class="form-select" formControlName="medicoId" [disabled]="referencesLoading()">
+                    <option value="">Selecione um médico</option>
+                    <option *ngFor="let option of doctors()" [value]="option.id">
+                      {{ option.label }}<ng-container *ngIf="option.detail"> · {{ option.detail }}</ng-container>
+                    </option>
+                  </select>
                 </label>
                 <label class="field">
-                  <span>UUID da unidade gestora</span>
-                  <input class="form-control mono" formControlName="unidadeGestoraId" placeholder="00000000-0000-4000-8000-000000000000">
+                  <span>Unidade gestora</span>
+                  <select class="form-select" formControlName="unidadeGestoraId" [disabled]="referencesLoading()">
+                    <option value="">Selecione uma unidade</option>
+                    <option *ngFor="let option of units()" [value]="option.id">{{ option.label }}</option>
+                  </select>
                 </label>
                 <label class="field">
-                  <span>UUID do medicamento</span>
-                  <input class="form-control mono" formControlName="medicamentoId" placeholder="00000000-0000-4000-8000-000000000000">
+                  <span>Medicamento</span>
+                  <select class="form-select" formControlName="medicamentoId" [disabled]="referencesLoading()">
+                    <option value="">Selecione um medicamento</option>
+                    <option *ngFor="let option of medicines()" [value]="option.id">
+                      {{ option.label }}<ng-container *ngIf="option.detail"> · {{ option.detail }}</ng-container>
+                    </option>
+                  </select>
                 </label>
                 <label class="field">
                   <span>Dosagem prescrita</span>
@@ -225,12 +245,20 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
     }
   `],
 })
-export class OcrSubmissionPageComponent implements OnDestroy {
+export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly ocrService = inject(OcrService);
   private readonly receitaService = inject(ReceitaService);
+  private readonly referenceService = inject(ReferenceDataService);
+  private readonly enumCatalogService = inject(EnumCatalogService);
   private readonly toast = inject(ToastService);
 
+  readonly patients = signal<LookupOption[]>([]);
+  readonly doctors = signal<LookupOption[]>([]);
+  readonly units = signal<LookupOption[]>([]);
+  readonly medicines = signal<LookupOption[]>([]);
+  readonly referencesLoading = signal(true);
+  readonly processingStatusLabels = signal<Record<string, string>>({});
   readonly selectedFile = signal<File | null>(null);
   readonly previewUrl = signal<string | null>(null);
   readonly ocrText = signal('');
@@ -246,14 +274,38 @@ export class OcrSubmissionPageComponent implements OnDestroy {
     dataEmissao: ['', Validators.required],
     dataValidade: ['', Validators.required],
     assinaturaDigital: [''],
-    pacienteId: ['', [Validators.required, Validators.pattern(UUID_PATTERN)]],
-    medicoId: ['', [Validators.required, Validators.pattern(UUID_PATTERN)]],
-    unidadeGestoraId: ['', [Validators.required, Validators.pattern(UUID_PATTERN)]],
-    medicamentoId: ['', [Validators.required, Validators.pattern(UUID_PATTERN)]],
+    pacienteId: ['', Validators.required],
+    medicoId: ['', Validators.required],
+    unidadeGestoraId: ['', Validators.required],
+    medicamentoId: ['', Validators.required],
     dosagemPrescrita: ['', Validators.required],
     quantidade: [1, [Validators.required, Validators.min(1)]],
     posologia: [''],
   });
+
+  async ngOnInit(): Promise<void> {
+    const requests = await Promise.allSettled([
+      firstValueFrom(this.referenceService.pacientes()),
+      firstValueFrom(this.referenceService.medicos()),
+      firstValueFrom(this.referenceService.unidadesDoUsuario()),
+      firstValueFrom(this.referenceService.medicamentos()),
+      firstValueFrom(this.enumCatalogService.listar()),
+    ]);
+    const [patients, doctors, units, medicines, enums] = requests;
+    if (patients.status === 'fulfilled') this.patients.set(patients.value.content);
+    if (doctors.status === 'fulfilled') this.doctors.set(doctors.value.content);
+    if (units.status === 'fulfilled') this.units.set(units.value);
+    if (medicines.status === 'fulfilled') this.medicines.set(medicines.value.content);
+    if (enums.status === 'fulfilled') {
+      this.processingStatusLabels.set(Object.fromEntries(
+        enums.value.statusProcessamentoReceita.map((item) => [item.codigo, item.descricao]),
+      ));
+    }
+    if (requests.some((request) => request.status === 'rejected')) {
+      this.error.set('Não foi possível carregar todos os cadastros. Atualize a página ou contate o administrador.');
+    }
+    this.referencesLoading.set(false);
+  }
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -324,7 +376,7 @@ export class OcrSubmissionPageComponent implements OnDestroy {
     const image = this.selectedFile();
     if (!image || !this.extracted() || this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('Confira os campos obrigatórios e os UUIDs antes de salvar.');
+      this.error.set('Confira os campos obrigatórios antes de salvar.');
       return;
     }
 
