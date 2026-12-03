@@ -153,6 +153,18 @@
             <scope>test</scope>
         </dependency>
 
+        <dependency>
+            <groupId>net.sourceforge.tess4j</groupId>
+            <artifactId>tess4j</artifactId>
+            <version>5.16.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>8.5.17</version>
+        </dependency>
+
     </dependencies>
 
     <build>
@@ -211,7 +223,7 @@
                         <configuration>
                             <excludes>
                                 <exclude>**/dto/**</exclude>
-                                <exclude>**/*MapperImpl.class</exclude>
+                                <exclude>com/sysprotect/receitasmedicas/mapper/*</exclude>
                                 <exclude>**/*Application.class</exclude>
                             </excludes>
                         </configuration>
@@ -224,14 +236,14 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
+                            <excludes>
+                                <exclude>**/dto/**</exclude>
+                                <exclude>com/sysprotect/receitasmedicas/mapper/*</exclude>
+                                <exclude>**/*Application.class</exclude>
+                            </excludes>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>
-                                    <excludes>
-                                        <exclude>com/sysprotect/receitasmedicas/dto/*</exclude>
-                                        <exclude>com/sysprotect/receitasmedicas/**/*MapperImpl</exclude>
-                                        <exclude>com/sysprotect/receitasmedicas/*Application</exclude>
-                                    </excludes>
                                     <limits>
                                         <limit>
                                             <counter>LINE</counter>

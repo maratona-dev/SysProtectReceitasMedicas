@@ -11,8 +11,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto;
 import com.sysprotect.receitasmedicas.service.IaProcessamentoService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+
 @RestController
-@RequestMapping("/api/ia")
+@RequestMapping("/api/v1/ia")
+@Tag(name = "Processamento IA", description = "Envio manual de receitas para análise assíncrona via RabbitMQ")
 public class IaProcessamentoController {
 
     private final IaProcessamentoService iaProcessamentoService;
@@ -23,8 +28,9 @@ public class IaProcessamentoController {
     }
 
     @PostMapping("/processar")
+    @Operation(summary = "Publica uma solicitação de processamento de IA na fila RabbitMQ")
     public ResponseEntity<UUID> processar(
-            @RequestBody IaProcessamentoRequestDto request) {
+            @Valid @RequestBody IaProcessamentoRequestDto request) {
 
         UUID sguid = iaProcessamentoService.enviarParaProcessamento(request);
 

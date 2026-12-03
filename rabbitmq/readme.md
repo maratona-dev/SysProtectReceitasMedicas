@@ -158,3 +158,13 @@ sysprotect.ia.resposta
     ↓
 APP 1
 ```
+
+```
+{
+  "requestId": "uuid",
+  "prescriptionId": "uuid",
+  "imagePath": "receitas/2026/12/receita-123.png",
+  "documentType": "UNKNOWN"
+}
+```
+

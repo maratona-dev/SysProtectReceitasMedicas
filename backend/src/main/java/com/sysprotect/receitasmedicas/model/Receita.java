@@ -46,6 +46,10 @@ public class Receita {
     @JoinColumn(name = "medico_id", nullable = false)
     private Medico medico;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "unidade_gestora_id", nullable = false)
+    private UnidadeGestora unidadeGestora;
+
     @OneToMany(mappedBy = "receita", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ReceitaItem> itens = new ArrayList<>();
 
@@ -159,6 +163,10 @@ public class Receita {
     public void setMedico(Medico medico) {
         this.medico = medico;
     }
+
+    public UnidadeGestora getUnidadeGestora() { return unidadeGestora; }
+
+    public void setUnidadeGestora(UnidadeGestora unidadeGestora) { this.unidadeGestora = unidadeGestora; }
 
     public List<ReceitaItem> getItens() {
         return itens;

@@ -27,6 +27,7 @@ import com.sysprotect.receitasmedicas.model.Paciente;
 import com.sysprotect.receitasmedicas.model.Receita;
 import com.sysprotect.receitasmedicas.model.ReceitaItem;
 import com.sysprotect.receitasmedicas.model.TipoFraude;
+import com.sysprotect.receitasmedicas.model.UnidadeGestora;
 
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
@@ -52,6 +53,7 @@ class ReceitaRepositoryTest {
 
     private Paciente paciente;
     private Medico medico;
+    private UnidadeGestora unidadeGestora;
 
     @BeforeEach
     void configurarDadosBase() {
@@ -66,10 +68,16 @@ class ReceitaRepositoryTest {
 
         entityManager.persist(paciente);
         entityManager.persist(medico);
+        unidadeGestora = new UnidadeGestora();
+        unidadeGestora.setCodigo("UG-TESTE");
+        unidadeGestora.setNome("Unidade de teste");
+        unidadeGestora.setAtivo(true);
+        entityManager.persist(unidadeGestora);
         entityManager.flush();
     }
 
     @Test
+    @DisplayName("Consulta receita pelo código e verifica unicidade de código e hash")
     void deveBuscarReceitaPorCodigoEVerificarCodigoEHashExistentes() {
         // Arrange
         Receita receita = receitaRepository.saveAndFlush(novaReceita(
@@ -93,6 +101,7 @@ class ReceitaRepositoryTest {
     }
 
     @Test
+    @DisplayName("Consulta itens pelo identificador da receita")
     void deveBuscarItensPeloIdDaReceita() {
         // Arrange
         Receita receita = novaReceita("REC-2026-002", "hash-conteudo-002");
@@ -134,6 +143,7 @@ class ReceitaRepositoryTest {
     }
 
     @Test
+    @DisplayName("Persiste fraude vinculada à receita e ao tipo")
     void devePersistirFraudeVinculadaAReceitaETipo() {
         // Arrange
         Receita receita = receitaRepository.saveAndFlush(novaReceita(
@@ -171,6 +181,27 @@ class ReceitaRepositoryTest {
     }
 
     @Test
+    @DisplayName("Lista fraudes da receita em ordem de detecção")
+    void deveListarFraudesDaReceitaEmOrdemDeDeteccao() {
+        // Arrange
+        Receita receita = receitaRepository.saveAndFlush(novaReceita("REC-FRAUDES", "hash-fraudes"));
+        TipoFraude tipo = new TipoFraude(null, CategoriaFraude.RECEITA_VENCIDA, "Receita vencida", 2);
+        entityManager.persist(tipo);
+        Fraude maisNova = new Fraude(null, receita, tipo, LocalDateTime.of(2026, 1, 12, 10, 0), "nova", false);
+        Fraude maisAntiga = new Fraude(null, receita, tipo, LocalDateTime.of(2026, 1, 10, 10, 0), "antiga", false);
+        fraudeRepository.saveAllAndFlush(java.util.List.of(maisNova, maisAntiga));
+
+        // Act
+        var fraudes = fraudeRepository.findByReceitaIdOrderByDataDeteccaoAsc(receita.getId());
+
+        // Assert
+        assertThat(fraudes).hasSize(2)
+                .extracting(Fraude::getDetalhesEvidencia)
+                .containsExactly("antiga", "nova");
+    }
+
+    @Test
+    @DisplayName("Impede duplicidade de código de receita")
     void deveImpedirCodigoDeReceitaDuplicado() {
         // Arrange
         receitaRepository.saveAndFlush(novaReceita("REC-DUPLICADA", "hash-original"));
@@ -182,7 +213,7 @@ class ReceitaRepositoryTest {
     }
 
     private Receita novaReceita(String codigo, String hash) {
-        return new Receita(
+        Receita receita = new Receita(
                 null,
                 codigo,
                 hash,
@@ -194,5 +225,7 @@ class ReceitaRepositoryTest {
                 paciente,
                 medico
         );
+        receita.setUnidadeGestora(unidadeGestora);
+        return receita;
     }
 }

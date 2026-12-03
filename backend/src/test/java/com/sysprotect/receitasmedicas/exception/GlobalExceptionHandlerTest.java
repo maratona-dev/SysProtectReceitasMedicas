@@ -21,9 +21,14 @@ import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.core.MethodParameter;
+import org.springframework.context.MessageSourceResolvable;
 
 import com.sysprotect.receitasmedicas.dto.response.ErroResponseDto;
 
@@ -36,6 +41,58 @@ class GlobalExceptionHandlerTest {
 
     @InjectMocks
     private GlobalExceptionHandler exceptionHandler;
+
+    @Test
+    @DisplayName("tratarErroValidacao prioriza NotBlank e agrupa erros por campo")
+    void tratarErroValidacaoComErrosDeCampo() throws Exception {
+        // Arrange
+        MethodParameter parameter = new MethodParameter(
+                getClass().getDeclaredMethod("dummyMethod", UUID.class), -1);
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "request");
+        bindingResult.addError(new FieldError("request", "nome", null, false,
+                new String[]{"Size"}, null, "Tamanho inválido"));
+        bindingResult.addError(new FieldError("request", "nome", null, false,
+                new String[]{"NotBlank"}, null, "Campo obrigatório"));
+        bindingResult.addError(new FieldError("request", "cpf", null, false,
+                new String[]{"Pattern"}, null, "Formato inválido"));
+        MethodArgumentNotValidException exception =
+                new MethodArgumentNotValidException(parameter, bindingResult);
+        when(messageSource.getMessage(any(MessageSourceResolvable.class), eq(Locale.ROOT)))
+                .thenReturn("mensagem de validação");
+
+        // Act
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarErroValidacao(exception, Locale.ROOT);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().mensagem())
+                .contains("nome: mensagem de validação")
+                .contains("cpf: mensagem de validação");
+    }
+
+    @Test
+    @DisplayName("tratarErroValidacao usa mensagem genérica quando não há erros de campo")
+    void tratarErroValidacaoSemErrosDeCampo() throws Exception {
+        // Arrange
+        MethodParameter parameter = new MethodParameter(
+                getClass().getDeclaredMethod("dummyMethod", UUID.class), -1);
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "request");
+        MethodArgumentNotValidException exception =
+                new MethodArgumentNotValidException(parameter, bindingResult);
+        when(messageSource.getMessage(eq("error.validation"), eq(null), eq(Locale.ROOT)))
+                .thenReturn("Dados inválidos");
+
+        // Act
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarErroValidacao(exception, Locale.ROOT);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().mensagem()).isEqualTo("Dados inválidos");
+    }
 
     @Test
     @DisplayName("tratarRegistroNaoEncontrado retorna 404")

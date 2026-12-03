@@ -1,5 +1,7 @@
 package com.sysprotect.receitasmedicas.dto.request;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -8,7 +10,9 @@ import java.util.UUID;
 
 public record IaProcessamentoRequestDto(
         UUID sguid,
+        @NotNull(message = "O ID da receita é obrigatório")
         UUID receitaId,
+        @NotBlank(message = "O código da receita é obrigatório")
         String codigoReceita,
         String hashConteudo,
         LocalDateTime dataEmissao,

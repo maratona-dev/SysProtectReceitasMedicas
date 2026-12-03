@@ -30,6 +30,9 @@ public record ReceitaRequestDto(
         @NotNull(message = "O ID do médico é obrigatório")
         UUID medicoId,
 
+        @NotNull(message = "A unidade gestora é obrigatória")
+        UUID unidadeGestoraId,
+
         @NotEmpty(message = "A receita deve conter pelo menos um medicamento")
         @Valid
         List<ReceitaItemRequestDto> itens

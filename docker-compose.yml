@@ -55,6 +55,23 @@ services:
     networks:
       - sysprotect-network
 
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: sysprotect-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      TZ: America/Sao_Paulo
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - sysprotect-network
+
   backend:
     image: ${DOCKERHUB_USERNAME}/sysprotect-backend:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
     container_name: sysprotect-backend
@@ -71,6 +88,9 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
       JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-2592000000}
@@ -80,6 +100,27 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - sysprotect-network
+
+  ocr:
+    image: ${DOCKERHUB_USERNAME}/sysprotect-ocr:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
+    container_name: sysprotect-ocr
+    build:
+      context: ./ocr
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
+      TZ: America/Sao_Paulo
+    depends_on:
       rabbitmq:
         condition: service_healthy
     networks:
@@ -110,3 +151,6 @@ volumes:
 
   rabbitmq_data:
     name: sysprotect-rabbitmq-data
+
+  minio_data:
+    name: sysprotect-minio-data
