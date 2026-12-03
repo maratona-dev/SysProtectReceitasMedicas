@@ -1,0 +1,15 @@
+// ============================================================================
+// SysProtect Receitas Médicas — Estilos globais
+// ============================================================================
+
+@use 'variables' as *;
+@use 'reset';
+@use 'typography';
+@use 'mixins';
+@use 'components';
+
+@forward 'variables';
+@forward 'reset';
+@forward 'typography';
+@forward 'mixins';
+@forward 'components';

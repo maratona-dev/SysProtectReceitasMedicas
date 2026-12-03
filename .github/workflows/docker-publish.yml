@@ -27,10 +27,38 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+          cache-dependency-path: backend/pom.xml
 
       - name: Build, Test and Verify JaCoCo Coverage
         working-directory: backend
-        run: mvn -B clean verify
+        shell: bash
+        run: |
+          set +e
+
+          for attempt in 1 2 3 4 5; do
+            echo "Maven build attempt ${attempt}/5"
+            log_file="${RUNNER_TEMP}/maven-verify-${attempt}.log"
+            mvn -B -ntp -U \
+              -Dmaven.wagon.http.retryHandler.count=5 \
+              clean verify 2>&1 | tee "$log_file"
+            status=${PIPESTATUS[0]}
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if ! grep -Eqi 'status code: 429|Too Many Requests' "$log_file"; then
+              exit "$status"
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "Maven build failed after 5 attempts due to Maven Central rate limiting."
+              exit "$status"
+            fi
+
+            echo "Maven Central rate-limited this attempt; retrying in $((attempt * 15)) seconds."
+            sleep "$((attempt * 15))"
+          done
 
       - name: Upload JaCoCo Report
         if: always()

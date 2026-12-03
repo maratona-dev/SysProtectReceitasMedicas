@@ -35,7 +35,8 @@ class CenarioTesteServiceImplTest {
     @Test @DisplayName("Lista cenários usando filtros opcionais")
     void findAllComFiltros() {
         // Arrange
-        doReturn(Page.empty()).when(repository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
         // Act
         Page<CenarioTesteResponseDto> result = service.findAll(Pageable.unpaged(), UUID.randomUUID(), "fraude", true);
         // Assert
@@ -115,4 +116,22 @@ class CenarioTesteServiceImplTest {
         // Assert
         verify(repository).delete(entity);
     }
+
+    @Test
+    @DisplayName("findAll ignora filtros nulos e nome em branco")
+    void findAllIgnoraFiltrosAusentesOuEmBranco() {
+        // Arrange
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<CenarioTesteResponseDto> semFiltros = service.findAll(Pageable.unpaged(), null, null, null);
+        Page<CenarioTesteResponseDto> nomeEmBranco = service.findAll(Pageable.unpaged(), null, "   ", null);
+
+        // Assert
+        assertThat(semFiltros).isEmpty();
+        assertThat(nomeEmBranco).isEmpty();
+        verify(repository, times(2)).findBy(any(PredicateSpecification.class), any());
+    }
+
 }

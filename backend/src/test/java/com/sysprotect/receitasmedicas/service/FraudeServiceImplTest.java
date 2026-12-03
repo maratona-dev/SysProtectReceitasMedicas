@@ -32,7 +32,8 @@ class FraudeServiceImplTest {
     @Test @DisplayName("Lista fraudes paginadas com filtros")
     void findAllComFiltros() {
         // Arrange
-        doReturn(Page.empty()).when(repository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
         // Act
         Page<FraudeResponseDto> result = service.findAll(Pageable.unpaged(), UUID.randomUUID(), CategoriaFraude.RECEITA_VENCIDA, false);
         // Assert
@@ -93,4 +94,20 @@ class FraudeServiceImplTest {
         assertThat(result).containsExactly(response);
         verify(repository).findByReceitaIdOrderByDataDeteccaoAsc(receitaId);
     }
+
+    @Test
+    @DisplayName("findAll sem filtros retorna pagina vazia")
+    void findAllSemFiltros() {
+        // Arrange
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<FraudeResponseDto> result = service.findAll(Pageable.unpaged(), null, null, null);
+
+        // Assert
+        assertThat(result).isEmpty();
+        verify(repository).findBy(any(PredicateSpecification.class), any());
+    }
+
 }

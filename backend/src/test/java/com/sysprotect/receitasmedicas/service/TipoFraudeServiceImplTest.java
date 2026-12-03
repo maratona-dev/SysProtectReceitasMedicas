@@ -3,6 +3,7 @@ package com.sysprotect.receitasmedicas.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,7 +64,8 @@ class TipoFraudeServiceImplTest {
     void findAllComFiltros() {
         Pageable pageable = Pageable.unpaged();
         Page<TipoFraude> page = new PageImpl<>(java.util.List.of());
-        doReturn(page).when(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
 
         Page<TipoFraudeResponseDto> result = tipoFraudeService.findAll(
                 pageable, "fraude", CategoriaFraude.MEDICO_INVALIDO, 3);
@@ -77,7 +79,8 @@ class TipoFraudeServiceImplTest {
     void findAllDescricaoEmBranco() {
         Pageable pageable = Pageable.unpaged();
         Page<TipoFraude> page = new PageImpl<>(java.util.List.of());
-        doReturn(page).when(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
 
         tipoFraudeService.findAll(pageable, "   ", null, null);
 
@@ -190,4 +193,21 @@ class TipoFraudeServiceImplTest {
                 RegistroNaoEncontradoException.class,
                 () -> tipoFraudeService.delete(id));
     }
+
+    @Test
+    @DisplayName("findAll com filtros opcionais nulos")
+    void findAllFiltrosNulos() {
+        // Arrange
+        Pageable pageable = Pageable.unpaged();
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<TipoFraudeResponseDto> result = tipoFraudeService.findAll(pageable, null, null, null);
+
+        // Assert
+        assertThat(result).isEmpty();
+        verify(tipoFraudeRepository).findBy(any(PredicateSpecification.class), any());
+    }
+
 }
