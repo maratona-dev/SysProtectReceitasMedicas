@@ -29,7 +29,7 @@ services:
     image: ${DOCKERHUB_USERNAME}/sysprotect-rabbitmq:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
     container_name: sysprotect-rabbitmq
     build:
-      context: ./docker/rabbitmq
+      context: ./rabbitmq
       dockerfile: Dockerfile
     hostname: rabbitmq
     restart: unless-stopped
