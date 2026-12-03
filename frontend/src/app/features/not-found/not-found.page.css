@@ -1,0 +1,56 @@
+.error-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 2rem 1rem;
+}
+
+.error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 2rem;
+  text-align: center;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow);
+  max-width: 480px;
+  width: 100%;
+}
+
+.error-code {
+  font-size: 4rem;
+  font-weight: 900;
+  color: var(--sp-navy-100);
+  margin-bottom: 0.5rem;
+  letter-spacing: -0.05em;
+}
+
+.error-icon {
+  font-size: 3rem;
+  margin-bottom: 1.5rem;
+  opacity: 0.5;
+}
+
+.error-title {
+  font-size: 1.75rem;
+  font-weight: var(--sp-font-weight-bold);
+  color: var(--sp-text-primary);
+  margin: 0 0 0.75rem;
+}
+
+.error-description {
+  font-size: 1rem;
+  color: var(--sp-text-secondary);
+  margin: 0 0 1.5rem;
+  line-height: 1.5;
+}
+
+.error-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+}

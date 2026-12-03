@@ -1,0 +1,30 @@
+<header class="sp-header">
+  <div class="sp-header-inner">
+    <button class="sp-header-menu" type="button" (click)="toggleSidebar.emit()" aria-label="Abrir menu de navegação">
+      <span [innerHTML]="HAMBURGER_SVG" aria-hidden="true"></span>
+      <span class="sr-only">Menu</span>
+    </button>
+
+    <div class="sp-header-title">{{ title() }}</div>
+
+    <div class="sp-header-actions">
+      <div class="sp-header-user" [class.open]="isUserMenuOpen()">
+        <button class="sp-header-user-trigger" type="button" (click)="toggleUserMenu()" [aria-expanded]="isUserMenuOpen()" aria-label="Conta do usuário">
+          <div class="sp-user-avatar">{{ user()?.name?.charAt(0) || 'U' }}</div>
+          <div class="sp-user-meta" *ngIf="user()">
+            <div class="sp-user-name">{{ user()?.name ?? '—' }}</div>
+            <div class="sp-user-role">{{ roleLabel(user()?.roles?.[0]) }}</div>
+          </div>
+          <span [innerHTML]="CHEVRON_DOWN_SVG" aria-hidden="true" class="sp-user-arrow"></span>
+        </button>
+
+        <div class="sp-user-menu" *ngIf="isUserMenuOpen()">
+          <button class="sp-menu-item" type="button" (click)="onLogout()">
+            <span [innerHTML]="LOGOUT_SVG" aria-hidden="true" class="sp-menu-item-icon"></span>
+            Sair
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,19 @@
+<div class="sp-layout">
+  <app-sidebar
+    [collapsed]="!isSidebarOpen()"
+    [user]="user | async"
+    (toggle)="toggleSidebar()"
+  />
+  <div class="sp-layout-body">
+    <app-header
+      [title]="title()"
+      [user]="user | async"
+      (toggleSidebar)="toggleSidebar()"
+      (logoutClicked)="onLogout()"
+    />
+    <main class="sp-main">
+      <router-outlet />
+    </main>
+    <app-footer />
+  </div>
+</div>

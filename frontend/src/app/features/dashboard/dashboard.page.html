@@ -1,0 +1,130 @@
+<div class="dashboard">
+  <!-- Cabeçalho da página -->
+  <header class="dashboard-header">
+    <div>
+      <h1 class="dashboard-title">Dashboard</h1>
+      <p class="dashboard-subtitle">
+        Visão geral das receitas médicas analisadas pelo sistema SysProtect.
+      </p>
+    </div>
+    <button app-button variant="primary" [routerLink]="['/receitas']">
+      Nova Análise
+    </button>
+  </header>
+
+  <!-- Aviso de dados mock -->
+  <div class="dashboard-mock-notice">
+    <span class="mock-icon">⚠️</span>
+    <span class="mock-text">{{ mockNotice() }}</span>
+  </div>
+
+  <!-- Indicadores principais -->
+  <section class="dashboard-stats">
+    <div class="stat-card">
+      <div class="stat-icon" [innerHTML]="iconFor('total')"></div>
+      <div class="stat-info">
+        <div class="stat-label">Total de Receitas Analisadas</div>
+        <div class="stat-value">{{ stats.totalAnalisadas }}</div>
+      </div>
+    </div>
+    <div class="stat-card stat-aprovadas">
+      <div class="stat-icon" [innerHTML]="iconFor('aprovadas')"></div>
+      <div class="stat-info">
+        <div class="stat-label">Receitas Aprovadas</div>
+        <div class="stat-value">{{ stats.aprovadas }}</div>
+      </div>
+    </div>
+    <div class="stat-card stat-atencao">
+      <div class="stat-icon" [innerHTML]="iconFor('atencao')"></div>
+      <div class="stat-info">
+        <div class="stat-label">Necessitam Atenção</div>
+        <div class="stat-value">{{ stats.necessitamAtencao }}</div>
+      </div>
+    </div>
+    <div class="stat-card stat-suspeitas">
+      <div class="stat-icon" [innerHTML]="iconFor('suspeitas')"></div>
+      <div class="stat-info">
+        <div class="stat-label">Receitas Suspeitas</div>
+        <div class="stat-value">{{ stats.suspeitas }}</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="dashboard-grid">
+    <!-- Análises recentes -->
+    <section class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">Análises Recentes</h2>
+        <a [routerLink]="['/analises']" class="card-link">Ver todas</a>
+      </div>
+      <div class="card-body">
+        <table class="recents-table">
+          <thead>
+            <tr>
+              <th>Receita</th>
+              <th>Paciente</th>
+              <th>Médico</th>
+              <th>Tipo</th>
+              <th>Situação</th>
+              <th>Data</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (analise of analises; track analise.id) {
+              <tr>
+                <td class="receita-id">{{ analise.receita }}</td>
+                <td>{{ analise.paciente }}</td>
+                <td>{{ analise.medico }}</td>
+                <td>{{ analise.tipoReceita }}</td>
+                <td>
+                  <app-badge [variant]="situacaoVariant(analise.situacao)">
+                    {{ situacaoLabel(analise.situacao) }}
+                  </app-badge>
+                </td>
+                <td>{{ analise.data }}</td>
+              </tr>
+            }
+            @if (analises.length === 0) {
+              <tr>
+                <td colspan="6" class="table-empty">
+                  <app-empty-state
+                    icon="📭"
+                    title="Nenhuma análise recente"
+                    description="Não há análises para exibir no momento."
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Distribuição dos resultados -->
+    <section class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">Distribuição dos Resultados</h2>
+      </div>
+      <div class="card-body distribution">
+        @for (item of distribuicao; track item.label) {
+          <div class="dist-item">
+            <div class="dist-info">
+              <span class="dist-label">{{ item.label }}</span>
+              <span class="dist-value">{{ item.valor }}</span>
+            </div>
+            <div class="dist-bar">
+              <div
+                class="dist-fill"
+                [style.width.%]="barWidth(item.valor)"
+                [style.background]="item.cor"
+              ></div>
+            </div>
+          </div>
+        }
+        <div class="dist-total">
+          Total analisado: <strong>{{ stats.totalAnalisadas }}</strong>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

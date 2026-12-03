@@ -1,0 +1,74 @@
+<div class="login-page">
+  <div class="login-brand">
+    <div class="login-brand-mark" aria-hidden="true">SP</div>
+    <div class="login-brand-text">
+      <strong class="login-brand-name">Sys<span class="login-accent">Protect</span></strong>
+      <span class="login-brand-sub">Receitas Médicas</span>
+    </div>
+  </div>
+
+  <div class="login-card">
+    <div class="login-card-header">
+      <h1 class="login-title">Acesso ao Sistema</h1>
+      <p class="login-subtitle">
+        Entre com suas credenciais para acessar o SysProtect.
+      </p>
+    </div>
+
+    <form class="login-form" [formGroup]="form" (ngSubmit)="onSubmit()">
+      <div class="form-group">
+        <label class="form-label" for="username">Usuário</label>
+        <input
+          id="username"
+          type="text"
+          class="form-control"
+          placeholder="Digite seu usuário"
+          formControlName="username"
+          autocomplete="username"
+        />
+        @if (form.get('username')?.invalid && form.get('username')?.touched) {
+          <div class="form-error">O campo usuário é obrigatório.</div>
+        }
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Senha</label>
+        <input
+          id="password"
+          type="password"
+          class="form-control"
+          placeholder="Digite sua senha"
+          formControlName="password"
+          autocomplete="current-password"
+        />
+        @if (form.get('password')?.invalid && form.get('password')?.touched) {
+          <div class="form-error">O campo senha é obrigatório.</div>
+        }
+      </div>
+
+      @if (error()) {
+        <div class="login-alert">{{ error() }}</div>
+      }
+
+      <button
+        app-button
+        variant="primary"
+        type="submit"
+        class="login-submit"
+        [disabled]="loading()"
+      >
+        @if (loading()) {
+          <span class="btn-text">Entrando...</span>
+        } @else {
+          <span class="btn-text">Entrar</span>
+        }
+      </button>
+    </form>
+
+    <div class="login-footer">
+      <p class="login-hint">
+        SysProtect – Prevenção e Detecção de Fraudes em Receitas Médicas
+      </p>
+    </div>
+  </div>
+</div>

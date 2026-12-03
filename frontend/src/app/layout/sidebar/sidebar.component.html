@@ -1,0 +1,50 @@
+<aside class="sp-sidebar" [class.collapsed]="isCollapsed()">
+  <!-- Marca -->
+  <div class="sp-sidebar-brand" (click)="toggle.emit()" aria-label="Recolher navegação">
+    <div class="sp-brand-mark" aria-hidden="true">SP</div>
+    <div class="sp-brand-text">
+      <strong class="sp-brand-name">Sys<span class="sp-brand-name-accent">Protect</span></strong>
+      <span class="sp-brand-sub">Receitas Médicas</span>
+    </div>
+    <button class="sp-brand-toggle" type="button" aria-label="Recolher menu">
+      <span class="sp-toggle-icon" [innerHTML]="isCollapsed() ? CHEVRON_RIGHT_SVG : CHEVRON_LEFT_SVG"></span>
+    </button>
+  </div>
+
+  <!-- Navegação -->
+  <nav class="sp-sidebar-nav" aria-label="Navegação principal">
+    <ul class="sp-menu-list">
+      @for (item of items; track item.route) {
+        <li class="sp-menu-item">
+          <a
+            [routerLink]="[item.route]"
+            routerLinkActive="sp-menu-item-active"
+            [routerLinkActiveOptions]="{ exact: !!item.exact }"
+            class="sp-menu-link"
+            [attr.aria-current]="isActive(item.route) ? 'page' : undefined"
+          >
+            <span class="sp-menu-icon" [innerHTML]="iconFor(item.icon)" aria-hidden="true"></span>
+            <span class="sp-menu-label">{{ item.label }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <!-- Usuário (apenas expandido) -->
+  <div class="sp-sidebar-footer" *ngIf="!isCollapsed()">
+    <div class="sp-user-card">
+      <div class="sp-user-avatar">{{ user()?.name?.charAt(0) || 'U' }}</div>
+      <div class="sp-user-info">
+        <div class="sp-user-name">{{ user()?.name || 'Usuário' }}</div>
+        <div class="sp-user-role">{{ roleLabel(user()?.roles?.[0]) }}</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div
+  *ngIf="isCollapsed()"
+  class="sp-sidebar-backdrop"
+  (click)="toggle.emit()"
+></div>
