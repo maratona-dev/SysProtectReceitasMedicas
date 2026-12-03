@@ -6,13 +6,19 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.PredicateSpecification;
 import org.springframework.context.ApplicationEventPublisher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaItemRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.ReceitaResponseDto;
 import com.sysprotect.receitasmedicas.enums.SituacaoAnalise;
+import com.sysprotect.receitasmedicas.enums.StatusProcessamentoReceita;
+import com.sysprotect.receitasmedicas.event.ReceitaImagemCriadaEvent;
 import com.sysprotect.receitasmedicas.exception.RegistroNaoEncontradoException;
 import com.sysprotect.receitasmedicas.exception.RegraDeNegocioException;
 import com.sysprotect.receitasmedicas.mapper.ReceitaItemMapper;
@@ -23,6 +29,7 @@ import com.sysprotect.receitasmedicas.repository.*;
 @Service
 @Transactional
 public class ReceitaServiceImpl implements ReceitaService {
+    private static final Logger log = LoggerFactory.getLogger(ReceitaServiceImpl.class);
     private final ReceitaRepository repository;
     private final PacienteRepository pacienteRepository;
     private final MedicoRepository medicoRepository;
@@ -31,15 +38,17 @@ public class ReceitaServiceImpl implements ReceitaService {
     private final ReceitaMapper mapper;
     private final ReceitaItemMapper itemMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final ImagemReceitaStorageService imagemStorageService;
 
     public ReceitaServiceImpl(ReceitaRepository repository, PacienteRepository pacienteRepository,
             MedicoRepository medicoRepository, MedicamentoRepository medicamentoRepository,
             UnidadeGestoraRepository unidadeRepository, ReceitaMapper mapper, ReceitaItemMapper itemMapper,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, ImagemReceitaStorageService imagemStorageService) {
         this.repository = repository; this.pacienteRepository = pacienteRepository; this.medicoRepository = medicoRepository;
         this.medicamentoRepository = medicamentoRepository; this.unidadeRepository = unidadeRepository;
         this.mapper = mapper; this.itemMapper = itemMapper;
         this.eventPublisher = eventPublisher;
+        this.imagemStorageService = imagemStorageService;
     }
 
     @Override @Transactional(readOnly = true)
@@ -62,8 +71,58 @@ public class ReceitaServiceImpl implements ReceitaService {
 
     @Override
     public ReceitaResponseDto create(ReceitaRequestDto dto) {
-        if (repository.existsByCodigoReceita(dto.codigoReceita())) throw new RegraDeNegocioException("receita.codigo.duplicado", dto.codigoReceita());
-        if (repository.existsByHashConteudo(dto.hashConteudo())) throw new RegraDeNegocioException("receita.hash.duplicado", dto.hashConteudo());
+        return criar(dto, null);
+    }
+
+    @Override
+    public ReceitaResponseDto createComImagem(ReceitaRequestDto dto, byte[] imagem, String nomeOriginal,
+            String contentType) {
+        validarDuplicidade(dto);
+        String objectKey = imagemStorageService.armazenar(imagem, contentType);
+        boolean cleanupAfterRollback = agendarCompensacaoDoUpload(objectKey);
+        try {
+            ReceitaProcessamento processamento = new ReceitaProcessamento();
+            processamento.setImagemObjectKey(objectKey);
+            processamento.setImagemNomeOriginal(sanitizarNome(nomeOriginal));
+            processamento.setImagemContentType(contentType);
+            processamento.setStatus(StatusProcessamentoReceita.PENDENTE);
+            return criar(dto, processamento);
+        } catch (RuntimeException exception) {
+            if (!cleanupAfterRollback) {
+                removerImagemComLog(objectKey, exception);
+            }
+            throw exception;
+        }
+    }
+
+    private boolean agendarCompensacaoDoUpload(String objectKey) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return false;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    removerImagemComLog(objectKey, null);
+                }
+            }
+        });
+        return true;
+    }
+
+    private void removerImagemComLog(String objectKey, RuntimeException erroOriginal) {
+        try {
+            imagemStorageService.remover(objectKey);
+        } catch (RuntimeException falhaAoRemover) {
+            if (erroOriginal != null) {
+                erroOriginal.addSuppressed(falhaAoRemover);
+            }
+            log.error("Falha ao compensar upload MinIO após erro ao cadastrar receita.", falhaAoRemover);
+        }
+    }
+
+    private ReceitaResponseDto criar(ReceitaRequestDto dto, ReceitaProcessamento processamento) {
+        validarDuplicidade(dto);
         Receita receita = mapper.toModel(dto);
         receita.setPaciente(pacienteRepository.findById(dto.pacienteId()).orElseThrow(() -> new RegistroNaoEncontradoException("paciente.notfound", dto.pacienteId())));
         receita.setMedico(medicoRepository.findById(dto.medicoId()).orElseThrow(() -> new RegistroNaoEncontradoException("medico.notfound", dto.medicoId())));
@@ -79,9 +138,27 @@ public class ReceitaServiceImpl implements ReceitaService {
             item.setMedicamento(medicamento);
             receita.adicionarItem(item);
         }
+        if (processamento != null) receita.setProcessamento(processamento);
         Receita salva = repository.save(receita);
-        eventPublisher.publishEvent(criarMensagemProcessamento(salva));
+        if (processamento == null) {
+            eventPublisher.publishEvent(criarMensagemProcessamento(salva));
+        } else {
+            eventPublisher.publishEvent(new ReceitaImagemCriadaEvent(salva.getId(), processamento.getImagemObjectKey()));
+        }
         return mapper.toResponse(salva);
+    }
+
+    private void validarDuplicidade(ReceitaRequestDto dto) {
+        if (repository.existsByCodigoReceita(dto.codigoReceita())) throw new RegraDeNegocioException("receita.codigo.duplicado", dto.codigoReceita());
+        if (repository.existsByHashConteudo(dto.hashConteudo())) throw new RegraDeNegocioException("receita.hash.duplicado", dto.hashConteudo());
+    }
+
+    private String sanitizarNome(String nome) {
+        if (nome == null || nome.isBlank()) return "imagem";
+        String nomeBase = nome.replace('\\', '/');
+        nomeBase = nomeBase.substring(nomeBase.lastIndexOf('/') + 1);
+        String seguro = nomeBase.replaceAll("[\\p{Cntrl}]", "").trim();
+        return seguro.length() > 255 ? seguro.substring(0, 255) : seguro;
     }
 
     @Override

@@ -11,6 +11,7 @@ public interface ReceitaService {
     Page<ReceitaResponseDto> findAll(Pageable pageable, String codigoReceita, SituacaoAnalise situacaoAnalise, UUID pacienteId, UUID medicoId, UUID unidadeGestoraId);
     ReceitaResponseDto findById(UUID id);
     ReceitaResponseDto create(ReceitaRequestDto dto);
+    ReceitaResponseDto createComImagem(ReceitaRequestDto dto, byte[] imagem, String nomeOriginal, String contentType);
     ReceitaResponseDto atualizarSituacao(UUID id, SituacaoAnalise situacaoAnalise);
     void delete(UUID id);
 }

@@ -39,12 +39,15 @@ class RabbitMQConfigTest {
         // Act
         Queue filaProcessamento = rabbitMQConfig.iaProcessamentoQueue();
         Queue filaResposta = rabbitMQConfig.iaRespostaQueue();
+        Queue filaOcr = rabbitMQConfig.ocrProcessamentoQueue();
 
         // Assert
         assertThat(filaProcessamento.getName()).isEqualTo(RabbitMQConfig.QUEUE_IA_PROCESSAMENTO);
         assertThat(filaProcessamento.isDurable()).isTrue();
         assertThat(filaResposta.getName()).isEqualTo(RabbitMQConfig.QUEUE_IA_RESPOSTA);
         assertThat(filaResposta.isDurable()).isTrue();
+        assertThat(filaOcr.getName()).isEqualTo(RabbitMQConfig.QUEUE_OCR_PROCESSAMENTO);
+        assertThat(filaOcr.isDurable()).isTrue();
     }
 
     @Test
@@ -53,17 +56,21 @@ class RabbitMQConfigTest {
         // Arrange
         Queue filaProcessamento = rabbitMQConfig.iaProcessamentoQueue();
         Queue filaResposta = rabbitMQConfig.iaRespostaQueue();
+        Queue filaOcr = rabbitMQConfig.ocrProcessamentoQueue();
         DirectExchange exchange = rabbitMQConfig.iaExchange();
 
         // Act
         Binding bindingProcessamento = rabbitMQConfig.iaProcessamentoBinding(filaProcessamento, exchange);
         Binding bindingResposta = rabbitMQConfig.iaRespostaBinding(filaResposta, exchange);
+        Binding bindingOcr = rabbitMQConfig.ocrProcessamentoBinding(filaOcr, exchange);
 
         // Assert
         assertThat(bindingProcessamento.getDestination()).isEqualTo(filaProcessamento.getName());
         assertThat(bindingProcessamento.getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_PROCESSAMENTO);
         assertThat(bindingResposta.getDestination()).isEqualTo(filaResposta.getName());
         assertThat(bindingResposta.getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_RESPOSTA);
+        assertThat(bindingOcr.getDestination()).isEqualTo(filaOcr.getName());
+        assertThat(bindingOcr.getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_OCR_PROCESSAMENTO);
     }
 
     @Test

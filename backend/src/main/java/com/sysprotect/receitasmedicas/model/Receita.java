@@ -56,6 +56,9 @@ public class Receita {
     @OneToMany(mappedBy = "receita", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Fraude> fraudes = new ArrayList<>();
 
+    @OneToOne(mappedBy = "receita", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private ReceitaProcessamento processamento;
+
     public Receita() {
     }
 
@@ -182,6 +185,17 @@ public class Receita {
 
     public void setFraudes(List<Fraude> fraudes) {
         this.fraudes = fraudes;
+    }
+
+    public ReceitaProcessamento getProcessamento() {
+        return processamento;
+    }
+
+    public void setProcessamento(ReceitaProcessamento processamento) {
+        this.processamento = processamento;
+        if (processamento != null) {
+            processamento.setReceita(this);
+        }
     }
 
     @Column(name = "situacao_analise", nullable = false)

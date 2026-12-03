@@ -1,12 +1,16 @@
 package com.sysprotect.receitasmedicas.controller;
 
 import java.net.URI;
+import java.io.IOException;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -21,7 +25,9 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.sysprotect.receitasmedicas.dto.request.AtualizarSituacaoReceitaRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.ReceitaResponseDto;
+import com.sysprotect.receitasmedicas.dto.response.ReceitaProcessamentoResponseDto;
 import com.sysprotect.receitasmedicas.enums.SituacaoAnalise;
+import com.sysprotect.receitasmedicas.enums.StatusProcessamentoReceita;
 import com.sysprotect.receitasmedicas.service.ReceitaService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -67,6 +73,20 @@ public class ReceitaController {
                 .buildAndExpand(created.id())
                 .toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    @PostMapping(value = "/com-imagem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Cadastra uma receita com imagem para leitura OCR e análise assíncrona")
+    public ResponseEntity<ReceitaProcessamentoResponseDto> criarComImagem(
+            @Valid @RequestPart("dados") ReceitaRequestDto request,
+            @RequestPart("imagem") MultipartFile imagem) throws IOException {
+        ReceitaResponseDto receita = receitaService.createComImagem(
+                request,
+                imagem.getBytes(),
+                imagem.getOriginalFilename(),
+                imagem.getContentType());
+        return ResponseEntity.accepted().body(new ReceitaProcessamentoResponseDto(
+                receita.id(), receita.codigoReceita(), StatusProcessamentoReceita.PENDENTE));
     }
 
     @PatchMapping("/{id}/situacao")

@@ -40,6 +40,7 @@ class ReceitaServiceImplTest {
     @Mock ReceitaMapper mapper;
     @Mock ReceitaItemMapper itemMapper;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock ImagemReceitaStorageService imagemStorageService;
     @InjectMocks ReceitaServiceImpl service;
 
     @Test @DisplayName("Cria receita com os relacionamentos obrigatórios")
@@ -68,6 +69,66 @@ class ReceitaServiceImplTest {
         assertThat(entity.getItens()).containsExactly(item);
         assertThat(entity.getUnidadeGestora()).isNotNull();
         verify(eventPublisher).publishEvent(any(com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto.class));
+    }
+
+    @Test
+    @DisplayName("Cadastra receita com imagem e publica evento após preparar o processamento")
+    void createComImagemSucesso() {
+        // Arrange
+        UUID pacienteId = UUID.randomUUID();
+        UUID medicoId = UUID.randomUUID();
+        UUID unidadeId = UUID.randomUUID();
+        UUID medicamentoId = UUID.randomUUID();
+        ReceitaRequestDto request = new ReceitaRequestDto("R-IMG", "HASH-IMG", LocalDateTime.now(),
+                LocalDate.now().plusDays(5), null, pacienteId, medicoId, unidadeId,
+                List.of(new ReceitaItemRequestDto(medicamentoId, java.math.BigDecimal.ONE, 1, "1 ao dia")));
+        Receita entity = new Receita();
+        ReceitaItem item = new ReceitaItem();
+        ReceitaResponseDto expected = new ReceitaResponseDto(UUID.randomUUID(), "R-IMG", "HASH-IMG", null,
+                null, false, true, SituacaoAnalise.NORMAL, "Normal", null, null, List.of(), List.of());
+        byte[] imagem = {1, 2, 3};
+        when(repository.existsByCodigoReceita("R-IMG")).thenReturn(false);
+        when(repository.existsByHashConteudo("HASH-IMG")).thenReturn(false);
+        when(imagemStorageService.armazenar(imagem, "image/png")).thenReturn("receitas/imagem.png");
+        when(mapper.toModel(request)).thenReturn(entity);
+        when(pacienteRepository.findById(pacienteId)).thenReturn(Optional.of(new Paciente()));
+        when(medicoRepository.findById(medicoId)).thenReturn(Optional.of(new Medico()));
+        when(unidadeRepository.findById(unidadeId)).thenReturn(Optional.of(new UnidadeGestora()));
+        when(medicamentoRepository.findById(medicamentoId)).thenReturn(Optional.of(new Medicamento()));
+        when(itemMapper.toModel(request.itens().getFirst())).thenReturn(item);
+        when(repository.save(entity)).thenReturn(entity);
+        when(mapper.toResponse(entity)).thenReturn(expected);
+
+        // Act
+        ReceitaResponseDto result = service.createComImagem(request, imagem, "C:\\uploads\\receita.png", "image/png");
+
+        // Assert
+        assertThat(result).isEqualTo(expected);
+        assertThat(entity.getProcessamento().getImagemObjectKey()).isEqualTo("receitas/imagem.png");
+        assertThat(entity.getProcessamento().getImagemNomeOriginal()).isEqualTo("receita.png");
+        verify(eventPublisher).publishEvent(any(com.sysprotect.receitasmedicas.event.ReceitaImagemCriadaEvent.class));
+        verify(imagemStorageService, never()).remover(anyString());
+    }
+
+    @Test
+    @DisplayName("Remove a imagem do MinIO quando o cadastro da receita falha")
+    void createComImagemRemoveUploadSeFalhar() {
+        // Arrange
+        ReceitaRequestDto request = new ReceitaRequestDto("R-IMG", "HASH-IMG", LocalDateTime.now(),
+                LocalDate.now().plusDays(5), null, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                List.of(new ReceitaItemRequestDto(UUID.randomUUID(), java.math.BigDecimal.ONE, 1, "1 ao dia")));
+        byte[] imagem = {1};
+        when(repository.existsByCodigoReceita("R-IMG")).thenReturn(false);
+        when(repository.existsByHashConteudo("HASH-IMG")).thenReturn(false);
+        when(imagemStorageService.armazenar(imagem, "image/png")).thenReturn("receitas/imagem.png");
+        when(mapper.toModel(request)).thenReturn(new Receita());
+        when(pacienteRepository.findById(request.pacienteId())).thenReturn(Optional.empty());
+
+        // Act & Assert
+        assertThatThrownBy(() -> service.createComImagem(request, imagem, "receita.png", "image/png"))
+                .isInstanceOf(RegistroNaoEncontradoException.class);
+        verify(imagemStorageService).remover("receitas/imagem.png");
+        verify(repository, never()).save(any());
     }
 
     @Test @DisplayName("Recusa código de receita duplicado")
