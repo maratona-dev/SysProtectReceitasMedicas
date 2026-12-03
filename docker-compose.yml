@@ -28,10 +28,10 @@ services:
   rabbitmq:
     image: ${DOCKERHUB_USERNAME}/sysprotect-rabbitmq:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
     container_name: sysprotect-rabbitmq
+    hostname: rabbitmq
     build:
       context: ./rabbitmq
       dockerfile: Dockerfile
-    hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
@@ -72,42 +72,6 @@ services:
     networks:
       - sysprotect-network
 
-  backend:
-    image: ${DOCKERHUB_USERNAME}/sysprotect-backend:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
-    container_name: sysprotect-backend
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_PORT: 5672
-      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
-      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      OCR_URL: http://ocr:8000
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
-      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-2592000000}
-      TZ: America/Sao_Paulo
-    ports:
-      - "127.0.0.1:8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      minio:
-        condition: service_started
-    networks:
-      - sysprotect-network
-
   ocr:
     image: ${DOCKERHUB_USERNAME}/sysprotect-ocr:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
     container_name: sysprotect-ocr
@@ -118,6 +82,50 @@ services:
     environment:
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
       TZ: America/Sao_Paulo
+    networks:
+      - sysprotect-network
+
+  backend:
+    image: ${DOCKERHUB_USERNAME}/sysprotect-backend:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
+    container_name: sysprotect-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+
+      OCR_URL: http://ocr:8000
+
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-2592000000}
+
+      TZ: America/Sao_Paulo
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      ocr:
+        condition: service_started
     networks:
       - sysprotect-network
 
