@@ -108,13 +108,12 @@ class AuthServiceImplTest {
         AppUser usuario = usuarioAtivo();
         usuario.setEnabled(false);
         when(appUserRepository.findByUsername("usuario")).thenReturn(java.util.Optional.of(usuario));
-        when(passwordEncoder.matches("senha123", "senha-criptografada")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.login(requestValida()))
                 .isInstanceOf(DisabledException.class);
 
         verify(appUserRepository).findByUsername("usuario");
-        verify(passwordEncoder).matches("senha123", "senha-criptografada");
+        verify(passwordEncoder, never()).matches(any(), any());
         verify(jwtTokenProvider, never()).createToken(any(), any());
     }
 
