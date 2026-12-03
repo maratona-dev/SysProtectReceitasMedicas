@@ -17,9 +17,9 @@ public record TalaoSuspensoResponseDto(
 
         String observacao,
 
-        AppUserResponseDto usuarioCadastro,
+        UsuarioResumoResponseDto usuarioCadastro,
 
-        AppUserResponseDto usuarioAlteracao,
+        UsuarioResumoResponseDto usuarioAlteracao,
 
         LocalDateTime dataCriacao,
 

@@ -6,7 +6,7 @@ import org.mapstruct.Named;
 import org.mapstruct.ReportingPolicy;
 
 import com.sysprotect.receitasmedicas.dto.request.ReceitaRequestDto;
-import com.sysprotect.receitasmedicas.dto.response.ReceitaResponse;
+import com.sysprotect.receitasmedicas.dto.response.ReceitaResponseDto;
 import com.sysprotect.receitasmedicas.enums.SituacaoAnalise;
 import com.sysprotect.receitasmedicas.model.Receita;
 
@@ -15,6 +15,7 @@ import com.sysprotect.receitasmedicas.model.Receita;
     uses = {
         PacienteMapper.class,
         MedicoMapper.class,
+        UnidadeGestoraMapper.class,
         ReceitaItemMapper.class,
         FraudeMapper.class
     },
@@ -28,13 +29,14 @@ public interface ReceitaMapper {
     @Mapping(target = "situacaoAnalise", ignore = true)
     @Mapping(target = "paciente", ignore = true)
     @Mapping(target = "medico", ignore = true)
+    @Mapping(target = "unidadeGestora", ignore = true)
     @Mapping(target = "itens", ignore = true)
     @Mapping(target = "fraudes", ignore = true)
     Receita toModel(ReceitaRequestDto dto);
 
     @Mapping(target = "situacaoAnalise", source = "situacaoAnalise", qualifiedByName = "codigoToSituacao")
     @Mapping(target = "descricaoSituacao", source = "situacaoAnalise", qualifiedByName = "codigoToDescricaoSituacao")
-    ReceitaResponse toResponse(Receita model);
+    ReceitaResponseDto toResponse(Receita model);
 
     @Named("codigoToSituacao")
     default SituacaoAnalise codigoToSituacao(Integer codigo) {

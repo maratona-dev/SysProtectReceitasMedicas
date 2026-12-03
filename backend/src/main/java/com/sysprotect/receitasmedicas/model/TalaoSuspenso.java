@@ -12,6 +12,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 @Entity
@@ -54,6 +56,18 @@ public class TalaoSuspenso {
     private LocalDateTime dataAlteracao;
 
     public TalaoSuspenso() {
+    }
+
+    @PrePersist
+    protected void prePersist() {
+        if (this.dataCriacao == null) {
+            this.dataCriacao = LocalDateTime.now();
+        }
+    }
+
+    @PreUpdate
+    protected void preUpdate() {
+        this.dataAlteracao = LocalDateTime.now();
     }
 
     public UUID getId() {
