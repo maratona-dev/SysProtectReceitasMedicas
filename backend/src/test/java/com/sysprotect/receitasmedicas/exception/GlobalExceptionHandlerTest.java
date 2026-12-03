@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Locale;
@@ -21,12 +22,17 @@ import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.MethodParameter;
 import org.springframework.context.MessageSourceResolvable;
 
@@ -208,5 +214,81 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().status()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+    }
+
+    @Test
+    @DisplayName("tratarRotaNaoEncontrada retorna 404")
+    void tratarRotaNaoEncontrada() {
+        // Arrange
+        NoResourceFoundException exception = new NoResourceFoundException(
+                HttpMethod.GET, "/api/inexistente", "api/inexistente");
+        when(messageSource.getMessage(eq("error.resource.notfound"), any(Object[].class), eq(Locale.ROOT)))
+                .thenReturn("Recurso nao encontrado: api/inexistente.");
+
+        // Act
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarRotaNaoEncontrada(exception, Locale.ROOT);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(HttpStatus.NOT_FOUND.value());
+        assertThat(response.getBody().erro()).isEqualTo(HttpStatus.NOT_FOUND.getReasonPhrase());
+        assertThat(response.getBody().mensagem()).contains("api/inexistente");
+        verify(messageSource).getMessage(eq("error.resource.notfound"), any(Object[].class), eq(Locale.ROOT));
+    }
+
+    @Test
+    @DisplayName("tratarFalhaAutenticacao retorna 401")
+    void tratarFalhaAutenticacao() {
+        // Arrange
+        BadCredentialsException exception = new BadCredentialsException("Credenciais inválidas.");
+        when(messageSource.getMessage(eq("auth.authentication.failed"), eq(null), eq(Locale.ROOT)))
+                .thenReturn("Credenciais inválidas ou token expirado.");
+
+        // Act
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarFalhaAutenticacao(exception, Locale.ROOT);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(response.getBody().erro()).isEqualTo(HttpStatus.UNAUTHORIZED.getReasonPhrase());
+        assertThat(response.getBody().mensagem()).isEqualTo("Credenciais inválidas ou token expirado.");
+    }
+
+    @Test
+    @DisplayName("tratarUsuarioDesativado retorna 401")
+    void tratarUsuarioDesativado() {
+        DisabledException exception = new DisabledException("Usuário desativado");
+        when(messageSource.getMessage(
+                eq("error.user.disabled"),
+                any(Object[].class),
+                eq(Locale.ROOT)))
+                .thenReturn("Usuário desativado.");
+
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarUsuarioDesativado(exception, Locale.ROOT);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().mensagem()).isEqualTo("Usuário desativado.");
+    }
+
+    @Test
+    @DisplayName("tratarAcessoNegado retorna 403")
+    void tratarAcessoNegado() {
+        when(messageSource.getMessage(eq("auth.access.denied"), eq(null), eq(Locale.ROOT)))
+                .thenReturn("Acesso negado para este usuário.");
+
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarAcessoNegado(new AccessDeniedException("Acesso negado"), Locale.ROOT);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(response.getBody().erro()).isEqualTo(HttpStatus.FORBIDDEN.getReasonPhrase());
+        assertThat(response.getBody().mensagem()).isEqualTo("Acesso negado para este usuário.");
     }
 }

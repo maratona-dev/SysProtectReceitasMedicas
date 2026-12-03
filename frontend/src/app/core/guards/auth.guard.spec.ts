@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, Router } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, UrlTree } from '@angular/router';
 import { vi } from 'vitest';
 import { authGuard } from './auth.guard';
 import { AuthService } from '../auth/auth.service';
 
 describe('authGuard', () => {
   let authService: AuthService;
+  let router: Router;
+  const loginUrlTree = {} as UrlTree;
 
   const mockRoute = {} as ActivatedRouteSnapshot;
   const mockState = { url: '/receitas' } as unknown as import('@angular/router').RouterStateSnapshot;
@@ -14,10 +16,11 @@ describe('authGuard', () => {
     TestBed.configureTestingModule({
       providers: [
         AuthService,
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: Router, useValue: { createUrlTree: vi.fn(() => loginUrlTree) } },
       ],
     });
     authService = TestBed.inject(AuthService);
+    router = TestBed.inject(Router);
   });
 
   it('should allow access when authenticated', () => {
@@ -28,13 +31,12 @@ describe('authGuard', () => {
     expect(result).toBe(true);
   });
 
-  it('should not allow access when unauthenticated and call logout', () => {
+  it('should redirect to login when unauthenticated', () => {
     vi.spyOn(authService, 'isAuthenticated').mockReturnValue(false);
-    const logoutSpy = vi.spyOn(authService, 'logout');
     const result = TestBed.runInInjectionContext(() =>
       authGuard(mockRoute, mockState)
     );
-    expect(result).toBe(false);
-    expect(logoutSpy).toHaveBeenCalled();
+    expect(result).toBe(loginUrlTree);
+    expect(router.createUrlTree).toHaveBeenCalledWith(['/login']);
   });
 });

@@ -78,6 +78,8 @@ services:
     environment:
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
       TZ: America/Sao_Paulo
+    ports:
+      - "127.0.0.1:8001:8000"
     networks:
       - sysprotect-network
 

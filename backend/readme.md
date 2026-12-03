@@ -25,6 +25,8 @@ Copy-Item .env.example .env
 
 Abra o arquivo `.env` e preencha as variáveis necessárias de acordo com o ambiente de execução.
 
+Defina `JWT_SECRET` com uma chave aleatória de pelo menos 32 caracteres. A aplicação não fornece mais um segredo JWT padrão; sem essa variável ou com uma chave curta, ela não inicia.
+
 > **Importante:** Não compartilhe o arquivo `.env` e não o envie para o GitHub, pois ele pode conter senhas, tokens e outras informações sensíveis.
 
 **3. Execute a aplicação com Docker Compose**

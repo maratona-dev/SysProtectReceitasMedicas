@@ -11,16 +11,17 @@ import org.springframework.stereotype.Component;
 import com.sysprotect.receitasmedicas.config.JwtProperties;
 
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletRequest;
 
 @Component
 public class JwtTokenProvider {
+
+    private static final String TOKEN_TYPE_CLAIM = "tokenType";
+    private static final String ACCESS_TOKEN_TYPE = "ACCESS";
+    private static final String REFRESH_TOKEN_TYPE = "REFRESH";
 
     private final JwtProperties jwtProperties;
     private final SecretKey secretKey;
@@ -50,7 +51,10 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
             .subject(username)
-            .claims(Map.of("role", role))
+            .claims(Map.of(
+                "role", role,
+                TOKEN_TYPE_CLAIM, ACCESS_TOKEN_TYPE
+            ))
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey, Jwts.SIG.HS256)
@@ -71,6 +75,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
             .subject(username)
+            .claim(TOKEN_TYPE_CLAIM, REFRESH_TOKEN_TYPE)
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey, Jwts.SIG.HS256)
@@ -83,28 +88,37 @@ public class JwtTokenProvider {
 
     public boolean validateToken(String token) {
 
+        return parseClaims(token) != null;
+    }
+
+    public boolean validateAccessToken(String token) {
+
+        Claims claims = parseClaims(token);
+        return claims != null
+                && ACCESS_TOKEN_TYPE.equals(claims.get(TOKEN_TYPE_CLAIM, String.class));
+    }
+
+    public boolean validateRefreshToken(String token) {
+
+        Claims claims = parseClaims(token);
+        return claims != null
+                && REFRESH_TOKEN_TYPE.equals(claims.get(TOKEN_TYPE_CLAIM, String.class));
+    }
+
+    private Claims parseClaims(String token) {
+
         if (token == null || token.isBlank()) {
-            return false;
+            return null;
         }
 
         try {
-            Jwts.parser()
+            return Jwts.parser()
                 .verifyWith(secretKey)
                 .build()
-                .parseSignedClaims(token);
-
-            return true;
-
-        } catch (
-            ExpiredJwtException |
-            UnsupportedJwtException |
-            MalformedJwtException |
-            IllegalArgumentException e
-        ) {
-            return false;
-
-        } catch (JwtException e) {
-            return false;
+                .parseSignedClaims(token)
+                .getPayload();
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
         }
     }
 

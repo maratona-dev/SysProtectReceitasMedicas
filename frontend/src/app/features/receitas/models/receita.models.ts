@@ -85,6 +85,12 @@ export interface ReceitaRequest {
   itens: ReceitaItemRequest[];
 }
 
+export interface ReceitaProcessamentoResponse {
+  receitaId: string;
+  codigoReceita: string;
+  status: string;
+}
+
 export interface AtualizarSituacaoReceitaRequest {
   situacaoAnalise: SituacaoAnalise;
 }

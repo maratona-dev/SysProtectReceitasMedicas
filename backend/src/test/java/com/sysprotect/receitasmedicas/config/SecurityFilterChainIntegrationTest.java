@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,8 +27,12 @@ import org.springframework.test.web.servlet.MvcResult;
         "spring.datasource.password=",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+
+        // Health indicators externos não devem depender de serviços locais.
         "management.health.db.enabled=false",
-        "jwt.secret=security-filter-chain-test-secret-key-012345678901234567890123"
+        "management.health.rabbit.enabled=false",
+
+        "jwt.secret=Docker-K8S-Debian#2027!Ganhar)Muito_$$$!!!Loester-Lindo-TKD@@"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -44,7 +50,7 @@ class SecurityFilterChainIntegrationTest {
 
         // Act & Assert
         mockMvc.perform(get(endpointPrivado))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -55,7 +61,47 @@ class SecurityFilterChainIntegrationTest {
 
         // Act & Assert
         mockMvc.perform(get(endpointPublico))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.erro").value("Not Found"))
+                .andExpect(jsonPath("$.mensagem").isNotEmpty())
+                .andExpect(jsonPath("$.dataHora").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("Permite login público e retorna 401 para credenciais inválidas")
+    void loginPublicoRejeitaCredenciaisInvalidas() throws Exception {
+        // Arrange
+        String corpoLogin = """
+                {"username":"admin","password":"senha-incorreta"}
+                """;
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoLogin))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.erro").value("Unauthorized"))
+                .andExpect(jsonPath("$.mensagem").isNotEmpty())
+                .andExpect(jsonPath("$.dataHora").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("Permite refresh público e retorna 401 para refresh token inválido")
+    void refreshPublicoRejeitaTokenInvalido() throws Exception {
+        // Arrange
+        String corpoRefresh = """
+                {"refreshToken":"refresh-token-invalido"}
+                """;
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoRefresh))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.erro").value("Unauthorized"));
     }
 
     @Test
@@ -67,6 +113,7 @@ class SecurityFilterChainIntegrationTest {
         // Act & Assert
         mockMvc.perform(get(endpointAdmin).with(user("usuario").roles("USER")))
                 .andExpect(status().isForbidden());
+
         mockMvc.perform(get(endpointAdmin).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
     }
@@ -86,14 +133,40 @@ class SecurityFilterChainIntegrationTest {
     }
 
     @Test
-    @DisplayName("Permite acesso público ao health mesmo com indicador indisponível")
+    @DisplayName("Permite acesso público ao health com status UP")
     void permiteHealthPublico() throws Exception {
         // Arrange
         String endpointHealth = "/actuator/health";
 
         // Act & Assert
         mockMvc.perform(get(endpointHealth))
-                .andExpect(status().isServiceUnavailable());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.groups").isArray());
+    }
+
+    @Test
+    @DisplayName("Permite acesso público ao health liveness")
+    void permiteHealthLivenessPublico() throws Exception {
+        // Arrange
+        String endpointHealth = "/actuator/health/liveness";
+
+        // Act & Assert
+        mockMvc.perform(get(endpointHealth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    @DisplayName("Permite acesso público ao health readiness")
+    void permiteHealthReadinessPublico() throws Exception {
+        // Arrange
+        String endpointHealth = "/actuator/health/readiness";
+
+        // Act & Assert
+        mockMvc.perform(get(endpointHealth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test
@@ -115,12 +188,13 @@ class SecurityFilterChainIntegrationTest {
 
         // Act
         MvcResult result = mockMvc.perform(get(endpointPrivado))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
                 .andReturn();
 
         // Assert
         MockHttpServletRequest request = result.getRequest();
+
         assertThat(request.getSession(false)).isNull();
     }
 }

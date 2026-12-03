@@ -2,16 +2,14 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../shared/services/toast.service';
-import { ButtonComponent } from '../../shared/components/button/button.component';
 import { InputComponent } from '../../shared/components/input/input.component';
 import { AlertComponent } from '../../shared/components/alert/alert.component';
 
 @Component({
   selector: 'app-login',
-  imports: [CommonModule, FormsModule, ButtonComponent, InputComponent, AlertComponent],
+  imports: [CommonModule, FormsModule, InputComponent, AlertComponent],
   template: `
     <div class="login">
       <div class="login__card">
@@ -24,15 +22,12 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
         </div>
 
         <h1 class="login__title">Acesso ao sistema</h1>
-        <p class="login__subtitle">
-          Autentique-se para gerenciar e analisar receitas médicas.
-        </p>
+        <p class="login__subtitle">Acesse sua conta para enviar e acompanhar receitas médicas.</p>
 
         <app-alert *ngIf="error()" variant="error" [closable]="false">
           {{ error() }}
         </app-alert>
 
-        <!-- Formulário de login real (depende de endpoint backend /api/v1/auth/login) -->
         <form class="login__form" (ngSubmit)="onSubmit()">
           <app-input
             label="Usuário"
@@ -50,55 +45,17 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
           ></app-input>
 
           <button
-            app-button
-            variant="primary"
+            class="login__submit btn btn-primary"
             type="submit"
             [disabled]="authenticating() || !formValid()"
-            class="login__submit"
           >
             {{ authenticating() ? 'Autenticando...' : 'Entrar' }}
           </button>
         </form>
 
-        <p class="login__help">
-          Usuários padrão do backend: <strong>admin</strong> / <strong>Admin@123</strong>
-          ou <strong>user</strong> / <strong>Admin@123</strong>
-        </p>
-
         <p class="login__note">
-          <strong>Importante:</strong> o endpoint de login
-          <code>/api/v1/auth/login</code> ainda não está implementado no backend.
-          O formulário acima não funcionará até o backend expor esse endpoint.
+          A autenticação usa a conta cadastrada no SysProtect. Seu perfil define as funções disponíveis.
         </p>
-
-        <!-- Modo de desenvolvimento (atalho para testar a interface sem backend) -->
-        <div class="login__dev">
-          <h3 class="login__dev-title">🔧 Modo de desenvolvimento</h3>
-          <p class="login__dev-message">
-            Para testar as telas sem depender do backend, clique em um dos atalhos
-            abaixo. Isso cria uma sessão simulada em memória (não chama a API):
-          </p>
-          <div class="login__dev-buttons">
-            <button
-              app-button
-              variant="primary"
-              size="lg"
-              (click)="enterDev('admin', 'ADMIN')"
-              class="login__dev-btn--admin"
-            >
-              Entrar como admin (acesso total)
-            </button>
-            <button
-              app-button
-              variant="outline"
-              size="lg"
-              (click)="enterDev('user', 'USER')"
-              class="login__dev-btn--user"
-            >
-              Entrar como user (acesso restrito)
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   `,
@@ -170,57 +127,13 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
       .login__submit {
         margin-top: var(--space-2);
       }
-      .login__help {
-        margin: var(--space-6) 0 var(--space-2) 0;
-        font-size: var(--font-size-sm);
-        color: var(--color-gray-600);
-        text-align: center;
-      }
       .login__note {
-        margin: 0;
+        margin: var(--space-6) 0 0;
         font-size: var(--font-size-xs);
-        color: var(--color-gray-400);
+        color: var(--color-gray-500);
         text-align: center;
         border-top: 1px solid var(--color-gray-100);
         padding-top: var(--space-4);
-      }
-
-      /* --- Modo de desenvolvimento --- */
-      .login__dev {
-        margin-top: var(--space-8);
-        padding: var(--space-6);
-        background: var(--color-gray-50);
-        border: 1px solid var(--color-gray-200);
-        border-radius: var(--border-radius-lg);
-      }
-      .login__dev-title {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        font-size: var(--font-size-sm);
-        font-weight: var(--font-weight-bold);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--color-primary);
-        margin: 0 0 var(--space-3) 0;
-      }
-      .login__dev-message {
-        margin: 0 0 var(--space-4) 0;
-        font-size: var(--font-size-sm);
-        color: var(--color-gray-600);
-        text-align: center;
-        line-height: var(--line-height-relaxed);
-      }
-      .login__dev-buttons {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-      .login__dev-btn--admin {
-        justify-content: center;
-      }
-      .login__dev-btn--user {
-        justify-content: center;
       }
     `,
   ],
@@ -247,7 +160,7 @@ export class LoginPageComponent {
     try {
       await this.authService.login({ username: this.username, password: this.password });
       this.toast.success('Bem-vindo', 'Sessão iniciada com sucesso.');
-      this.router.navigate(['/dashboard']);
+      this.router.navigate([this.authService.hasRole('ADMIN') ? '/dashboard' : '/ocr']);
     } catch (err: unknown) {
       const apiError = err as { message?: string };
       this.error.set(apiError?.message || 'Falha ao autenticar. Verifique usuário e senha.');
@@ -255,9 +168,4 @@ export class LoginPageComponent {
     }
   }
 
-  /** Entra no modo desenvolvimento sem chamar o backend. */
-  enterDev(username: string, role: string): void {
-    this.error.set('');
-    this.authService.loginDev(username, role);
-  }
 }

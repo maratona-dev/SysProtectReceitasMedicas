@@ -2,48 +2,298 @@
   "info": {
     "_postman_id": "b4b9dbaf-8ae5-47ba-b9ac-a779244bc841",
     "name": "SysProtect API Integration Tests",
-    "description": "Executable integration collection for implemented SysProtect endpoints. Requires baseUrl and jwtSecret runtime variables. JWTs are generated in memory because the backend has no authentication controller. Seed reference IDs are discovered through API responses; created test records are cleaned up during the run.",
+    "description": "Integration collection for the SysProtect API. Set jwtSecretBase64 to the Base64URL-encoded JWT_SECRET used by the API. It obtains tokens through login, tests protected routes, and uses seeded development data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "const secret = pm.variables.get(\"jwtSecret\");",
-          "if (!secret) { throw new Error(\"Runtime variable jwtSecret is required to authenticate integration requests.\"); }",
-          "function b64url(value) {",
-          "  return CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value))",
-          "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
-          "}",
-          "function token(subject, role, expiresInSeconds, signingKey) {",
-          "  const now = Math.floor(Date.now() / 1000);",
-          "  const header = b64url(JSON.stringify({ alg: \"HS256\", typ: \"JWT\" }));",
-          "  const payload = b64url(JSON.stringify({ sub: subject, role: role, iat: now, exp: now + expiresInSeconds }));",
-          "  const input = header + \".\" + payload;",
-          "  const signature = CryptoJS.enc.Base64.stringify(CryptoJS.HmacSHA256(input, signingKey))",
-          "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
-          "  return input + \".\" + signature;",
-          "}",
-          "if (secret) {",
-          "  pm.variables.set(\"adminToken\", token(\"admin\", \"ROLE_ADMIN\", 600, secret));",
-          "  pm.variables.set(\"userToken\", token(\"user\", \"ROLE_USER\", 600, secret));",
-          "  pm.variables.set(\"expiredToken\", token(\"admin\", \"ROLE_ADMIN\", -60, secret));",
-          "  pm.variables.set(\"invalidSignatureToken\", token(\"admin\", \"ROLE_ADMIN\", 600, secret + \"invalid\"));",
-          "}"
-        ]
-      }
-    }
-  ],
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://backend:8080",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "adminUsername",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Admin@123",
+      "type": "string"
+    },
+    {
+      "key": "userUsername",
+      "value": "user",
+      "type": "string"
+    },
+    {
+      "key": "userPassword",
+      "value": "Admin@123",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invalidSignatureToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expiredToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expiredRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "validGeneratedToken",
+      "value": "",
       "type": "string"
     }
   ],
   "item": [
+    {
+      "name": "Login e emissão de tokens",
+      "auth": {
+        "type": "noauth"
+      },
+      "item": [
+        {
+          "name": "Login admin e captura tokens",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login admin retorna 200\",()=>pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\"); pm.expect(body.expiresIn).to.be.a(\"number\").and.above(0);});",
+                  "  const CryptoJS = require(\"crypto-js\");",
+                  "  const parts = body.accessToken.split(\".\");",
+                  "  let encodedPayload = parts[1].replace(/-/g,\"+\").replace(/_/g,\"/\");",
+                  "  while (encodedPayload.length % 4) encodedPayload += \"=\";",
+                  "  const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload)));",
+                  "  pm.test(\"Access token contém role ROLE_ADMIN\",()=>pm.expect(claims.role).to.eql(\"ROLE_ADMIN\"));",
+                  "  pm.collectionVariables.set(\"adminToken\",body.accessToken);",
+                  "  pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken);",
+                  "  const changedSignature = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
+                  "  pm.collectionVariables.set(\"invalidSignatureToken\",parts[0] + \".\" + parts[1] + \".\" + changedSignature);",
+                  "  const jwtSecretBase64 = pm.variables.get(\"jwtSecretBase64\");",
+                  "  pm.test(\"jwtSecretBase64 is configured for generated-token tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
+                  "  if (jwtSecretBase64) {",
+                  "    let encodedSecret = jwtSecretBase64.replace(/-/g,\"+\").replace(/_/g,\"/\");",
+                  "    while (encodedSecret.length % 4) encodedSecret += \"=\";",
+                  "    const jwtSecret = CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedSecret));",
+                  "    const base64UrlEncode = value => CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value)).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\");",
+                  "    const header = base64UrlEncode(JSON.stringify({alg:\"HS256\",typ:\"JWT\"}));",
+                  "    const now = Math.floor(Date.now() / 1000);",
+                  "    const createToken = (tokenType,issuedAt,expiresAt) => { const payload = base64UrlEncode(JSON.stringify({sub:pm.collectionVariables.get(\"adminUsername\"),tokenType,iat:issuedAt,exp:expiresAt})); const signingInput = header + \".\" + payload; const signature = CryptoJS.HmacSHA256(signingInput,jwtSecret).toString(CryptoJS.enc.Base64).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\"); return signingInput + \".\" + signature; };",
+                  "    pm.collectionVariables.set(\"expiredToken\",createToken(\"ACCESS\",now-600,now-300));",
+                  "    pm.collectionVariables.set(\"expiredRefreshToken\",createToken(\"REFRESH\",now-600,now-300));",
+                  "    pm.collectionVariables.set(\"validGeneratedToken\",createToken(\"ACCESS\",now,now+300));",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login usuário e captura access token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userUsername}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login usuário retorna 200\",()=>pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { const body = pm.response.json(); const CryptoJS = require(\"crypto-js\"); let encodedPayload = body.accessToken.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); while (encodedPayload.length % 4) encodedPayload += \"=\"; const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload))); pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\");}); pm.test(\"Access token contém role ROLE_USER\",()=>pm.expect(claims.role).to.eql(\"ROLE_USER\")); pm.collectionVariables.set(\"userToken\",body.accessToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rejeita login com senha inválida",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"senha-incorreta\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Credenciais inválidas retornam 401\",()=>pm.response.to.have.status(401));",
+                  "pm.test(\"Resposta de erro usa ErroResponseDto\",()=>{const body=pm.response.json(); pm.expect(body.status).to.eql(401); pm.expect(body.erro).to.eql(\"Unauthorized\"); pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty; pm.expect(body.dataHora).to.be.a(\"string\");});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rejeita access token no endpoint de refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{adminToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Access token não pode renovar sessão\",()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rejeita refresh token expirado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{expiredRefreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh token expirado retorna 401\",()=>pm.response.to.have.status(401));",
+                  "pm.test(\"Erro do refresh mantém o contrato da API\",()=>{const body=pm.response.json();pm.expect(body.status).to.eql(401);pm.expect(body.erro).to.eql(\"Unauthorized\");pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(body.dataHora)).not.to.be.NaN;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renova tokens usando refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{adminRefreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh retorna 200\",()=>pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { const body = pm.response.json(); const CryptoJS = require(\"crypto-js\"); let encodedPayload = body.accessToken.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); while (encodedPayload.length % 4) encodedPayload += \"=\"; const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload))); pm.test(\"Refresh retorna access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\");}); pm.test(\"Refresh preserva role ROLE_ADMIN\",()=>pm.expect(claims.role).to.eql(\"ROLE_ADMIN\")); pm.collectionVariables.set(\"adminToken\",body.accessToken); pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "Health and CORS",
       "auth": {
@@ -170,7 +420,46 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Missing token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Missing token is unauthorized\",()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept valid JWT signed with configured secret",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{validGeneratedToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"JWT assinado com jwtSecret é autenticado\",()=>pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -207,7 +496,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Malformed token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Malformed token is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -244,7 +533,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Invalid signature is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Invalid signature is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -281,7 +570,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expired token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Expired token is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -1159,7 +1448,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"JSON inv?lido\"));"
+                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"Corpo JSON\"));"
                 ]
               }
             }
@@ -2861,7 +3150,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"NEWMAN-IA-{{$guid}}\",\"medicamentos\":[]}",
+              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"{{seededRecipeCode}}\",\"medicamentos\":[]}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2939,7 +3228,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Missing prescription ID fails validation\",()=>pm.response.to.have.status(400));"
+                  "pm.test(\"Missing prescription ID fails validation\",()=>{pm.response.to.have.status(400);pm.expect(pm.response.json().mensagem).to.include(\"receitaId\");});"
                 ]
               }
             }

@@ -107,14 +107,7 @@ export class AuthService {
     this.errorSignal.set(error);
   }
 
-  /**
-   * Autentica o usuário.
-   *
-   * NOTA: o endpoint POST /api/v1/auth/login está permitido no SecurityConfig do
-   * backend, mas NÃO possui controller implementado. Este serviço está pronto
-   * para consumi-lo assim que o endpoint for exposto. Até lá, a autenticação
-   * real não funcionará contra o backend.
-   */
+  /** Autentica o usuário e lê a role retornada no JWT. */
   login(credentials: LoginRequest): Promise<LoginResponse> {
     this.statusSignal.set('authenticating');
     this.setError(null);
@@ -126,16 +119,21 @@ export class AuthService {
           throw new Error('Resposta de autenticação inválida');
         }
         const payload = decodeJwtPayload(response.accessToken);
-        const user: AuthUser | null = payload
-          ? {
-              id: payload.sub,
-              username: credentials.username,
-              fullName: credentials.username,
-              enabled: true,
-              roles: payload.role ? [{ id: '', name: payload.role, enabled: true }] : [],
-              unidadesGestoras: [],
-            }
-          : null;
+        if (!payload?.sub) {
+          throw new Error('O servidor retornou um token inválido.');
+        }
+        const role = response.role || payload.role;
+        if (!role) {
+          throw new Error('O token não contém o perfil do usuário.');
+        }
+        const user: AuthUser = {
+          id: payload.sub,
+          username: response.username || credentials.username,
+          fullName: response.username || credentials.username,
+          enabled: true,
+          roles: [{ id: '', name: role, enabled: true }],
+          unidadesGestoras: [],
+        };
         this.setAuthenticated(user, response.accessToken);
         return response;
       })
@@ -160,26 +158,6 @@ export class AuthService {
   }
 
   /**
-   * MODO DE DESENVOLVIMENTO — APENAS para testar a interface sem backend.
-   * Simula um login bem-sucedido definindo o usuário em memória, sem chamar
-   * a API. Não use em produção. O backend ainda não expõe /api/v1/auth/login.
-   */
-  loginDev(username: string, role: string): void {
-    const user: AuthUser = {
-      id: 'dev-' + username,
-      username,
-      fullName: username,
-      enabled: true,
-      roles: [{ id: 'dev', name: role, enabled: true }],
-      unidadesGestoras: [],
-    };
-    // Token fictício (não é um JWT válido, serve apenas para o interceptor
-    // enviar Authorization e para a UI exibir o usuário logado).
-    this.setAuthenticated(user, 'dev-token-' + username);
-    this.router.navigate(['/dashboard']);
-  }
-
-  /**
    * Recupera o perfil do usuário autenticado.
    *
    * NOTA: não há endpoint de perfil no backend. Retorna o usuário armazenado
@@ -194,7 +172,8 @@ export class AuthService {
    */
   hasRole(role: string): boolean {
     const user = this.userSignal();
-    return !!user?.roles.some((r: UserRole) => r.name === role);
+    const normalize = (value: string) => value.replace(/^ROLE_/, '').toUpperCase();
+    return !!user?.roles.some((r: UserRole) => normalize(r.name) === normalize(role));
   }
 
   /**
@@ -202,7 +181,9 @@ export class AuthService {
    */
   hasAnyRole(roles: string[]): boolean {
     const user = this.userSignal();
-    return !!user?.roles.some((r: UserRole) => roles.includes(r.name));
+    const normalize = (value: string) => value.replace(/^ROLE_/, '').toUpperCase();
+    const allowed = new Set(roles.map(normalize));
+    return !!user?.roles.some((r: UserRole) => allowed.has(normalize(r.name)));
   }
 
   /**

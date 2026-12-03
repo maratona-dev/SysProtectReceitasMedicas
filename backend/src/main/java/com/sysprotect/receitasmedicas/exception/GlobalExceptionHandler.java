@@ -10,7 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -18,6 +18,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.sysprotect.receitasmedicas.dto.response.ErroResponseDto;
 
@@ -228,14 +229,14 @@ public class GlobalExceptionHandler {
                 .body(erro);
     }
 
-    @ExceptionHandler({AuthenticationException.class, BadCredentialsException.class})
-    public ResponseEntity<ErroResponseDto> tratarErroAutenticacao(
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErroResponseDto> tratarFalhaAutenticacao(
             AuthenticationException ex,
             Locale locale) {
 
         String mensagem = messageSource.getMessage(
-                "error.authentication",
-                new Object[]{ ex.getMessage() },
+                "auth.authentication.failed",
+                null,
                 locale
         );
 
@@ -258,7 +259,7 @@ public class GlobalExceptionHandler {
 
         String mensagem = messageSource.getMessage(
                 "error.user.disabled",
-                new Object[]{ ex.getMessage() },
+                new Object[]{ex.getMessage()},
                 locale
         );
 
@@ -271,6 +272,52 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .body(erro);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErroResponseDto> tratarAcessoNegado(
+            AccessDeniedException ex,
+            Locale locale) {
+
+        String mensagem = messageSource.getMessage(
+                "auth.access.denied",
+                null,
+                locale
+        );
+
+        ErroResponseDto erro = new ErroResponseDto(
+                HttpStatus.FORBIDDEN.value(),
+                HttpStatus.FORBIDDEN.getReasonPhrase(),
+                mensagem,
+                Instant.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(erro);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErroResponseDto> tratarRotaNaoEncontrada(
+            NoResourceFoundException ex,
+            Locale locale) {
+
+        String mensagem = messageSource.getMessage(
+                "error.resource.notfound",
+                new Object[]{ex.getResourcePath()},
+                locale
+        );
+
+        ErroResponseDto erro = new ErroResponseDto(
+                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                mensagem,
+                Instant.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
                 .body(erro);
     }
 

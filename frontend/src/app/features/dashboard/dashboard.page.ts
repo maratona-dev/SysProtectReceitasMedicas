@@ -6,8 +6,6 @@ import { ReceitaService } from '../receitas/services/receita.service';
 import { FraudeService } from '../fraudes/services/fraude.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
-import { ButtonComponent } from '../../shared/components/button/button.component';
-import { AlertComponent } from '../../shared/components/alert/alert.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
@@ -19,8 +17,6 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     RouterLink,
     PageHeaderComponent,
     BadgeComponent,
-    ButtonComponent,
-    AlertComponent,
     EmptyStateComponent,
     ErrorStateComponent,
     SkeletonComponent,
@@ -32,10 +28,24 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         subtitle="Visão geral das receitas médicas"
       ></app-page-header>
 
-      <app-alert *ngIf="infoNotice()" variant="info" [closable]="false">
-        {{ infoNotice() }}
-      </app-alert>
+      <section *ngIf="!isAdmin()" class="user-home">
+        <div class="user-home__copy">
+          <span class="user-home__eyebrow">Envio seguro de documentos</span>
+          <h1>Analise sua receita médica</h1>
+          <p>
+            Envie uma foto legível. O OCR preenche os dados encontrados para você revisar
+            antes de cadastrar e encaminhar para análise.
+          </p>
+          <a class="btn btn-primary" routerLink="/ocr">Enviar foto da receita</a>
+        </div>
+        <div class="user-home__steps">
+          <div><span>01</span><strong>Fotografe</strong><small>Use uma imagem clara e completa.</small></div>
+          <div><span>02</span><strong>Revise</strong><small>Confira os campos lidos antes de salvar.</small></div>
+          <div><span>03</span><strong>Acompanhe</strong><small>A API encaminha o cadastro para análise.</small></div>
+        </div>
+      </section>
 
+      <ng-container *ngIf="isAdmin()">
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat__label">Receitas</div>
@@ -159,6 +169,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           </div>
         </section>
       </div>
+      </ng-container>
     </div>
   `,
   styles: [
@@ -170,6 +181,59 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         display: flex;
         flex-direction: column;
         gap: var(--space-6);
+      }
+      .user-home {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(16rem, 0.7fr);
+        gap: var(--space-8);
+        align-items: center;
+        min-height: 65vh;
+        padding: clamp(1.5rem, 4vw, 4rem);
+        color: #fff;
+        background:
+          radial-gradient(ellipse at 85% 20%, rgba(74, 111, 165, .42), transparent 35%),
+          linear-gradient(135deg, #0b1f33, #123b66);
+        border-radius: 1.5rem;
+        box-shadow: var(--shadow-md);
+      }
+      .user-home__copy { max-width: 42rem; }
+      .user-home__eyebrow {
+        display: inline-block;
+        margin-bottom: var(--space-4);
+        color: #b7d4f4;
+        font-size: var(--font-size-xs);
+        font-weight: var(--font-weight-bold);
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+      .user-home h1 { color: #fff; font-size: clamp(2rem, 5vw, 3.5rem); }
+      .user-home p {
+        max-width: 40rem;
+        margin: var(--space-4) 0 var(--space-6);
+        color: rgba(255,255,255,.78);
+      }
+      .user-home__steps {
+        display: grid;
+        gap: var(--space-3);
+      }
+      .user-home__steps > div {
+        display: grid;
+        grid-template-columns: 2rem 1fr;
+        gap: .1rem var(--space-3);
+        padding: var(--space-4);
+        border: 1px solid rgba(255,255,255,.16);
+        border-radius: var(--border-radius-md);
+        background: rgba(255,255,255,.08);
+      }
+      .user-home__steps span {
+        grid-row: span 2;
+        color: #b7d4f4;
+        font: var(--font-weight-bold) var(--font-size-sm) var(--font-mono);
+      }
+      .user-home__steps strong { color: #fff; }
+      .user-home__steps small { color: rgba(255,255,255,.7); }
+      @media (max-width: 800px) {
+        .user-home { grid-template-columns: 1fr; min-height: auto; }
       }
       .stats-grid {
         display: grid;
@@ -248,6 +312,7 @@ export class DashboardPageComponent {
   private readonly receitaService = inject(ReceitaService);
   private readonly fraudeService = inject(FraudeService);
   readonly authService = inject(AuthService);
+  readonly isAdmin = computed(() => this.authService.hasRole('ADMIN'));
 
   readonly receitasLoading = signal(false);
   readonly receitasError = signal<{ message: string } | null>(null);
@@ -256,10 +321,6 @@ export class DashboardPageComponent {
   readonly fraudesLoading = signal(false);
   readonly fraudesError = signal<{ message: string } | null>(null);
   readonly recentFraudes = signal<FraudeItem[]>([]);
-
-  protected infoNotice(): string | null {
-    return 'Os dados abaixo são obtidos da API. Funcionalidades sem endpoint disponível são exibidas como estrutura aguardando implementação do backend.';
-  }
 
   readonly stats = computed(() => ({
     totalReceitas: this.recentReceitas().length,
@@ -271,8 +332,10 @@ export class DashboardPageComponent {
   }));
 
   constructor() {
-    this.loadReceitas();
-    this.loadFraudes();
+    if (this.isAdmin()) {
+      this.loadReceitas();
+      this.loadFraudes();
+    }
   }
 
   loadReceitas(): void {

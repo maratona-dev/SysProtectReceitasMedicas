@@ -1,8 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { ReceitaService } from './services/receita.service';
 import { ReceitaResponse, SituacaoAnalise } from './models/receita.models';
+import { AuthService } from '../../core/auth/auth.service';
+import { ToastService } from '../../shared/services/toast.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -14,6 +17,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   imports: [
     CommonModule,
     RouterLink,
+    FormsModule,
     PageHeaderComponent,
     BadgeComponent,
     EmptyStateComponent,
@@ -177,6 +181,32 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           </table>
         </div>
 
+        <section class="receita__section review-controls" *ngIf="authService.hasRole('ADMIN')">
+          <h3 class="receita__section-title">Revisão administrativa</h3>
+          <p>Atualize a situação da análise. O sistema não oferece exclusão de receitas.</p>
+          <div class="review-controls__row">
+            <label for="review-situation">Situação</label>
+            <select
+              id="review-situation"
+              class="form-select"
+              [(ngModel)]="selectedSituation"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              <option *ngFor="let option of situationOptions" [ngValue]="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="savingSituation() || selectedSituation === receita()!.situacaoAnalise"
+              (click)="updateSituation()"
+            >
+              {{ savingSituation() ? 'Salvando…' : 'Salvar situação' }}
+            </button>
+          </div>
+        </section>
+
         <div class="receita__actions">
           <button app-button variant="outline" routerLink="/receitas">Voltar à lista</button>
         </div>
@@ -260,6 +290,28 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         display: flex;
         gap: var(--space-3);
       }
+      .review-controls {
+        padding: var(--space-4);
+        border: 1px solid var(--color-gray-200);
+        border-radius: var(--border-radius);
+        background: var(--color-gray-50);
+      }
+      .review-controls > p {
+        margin-bottom: var(--space-3);
+        color: var(--color-gray-600);
+        font-size: var(--font-size-sm);
+      }
+      .review-controls__row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+      }
+      .review-controls__row label { font-weight: var(--font-weight-semibold); }
+      .review-controls__row select { max-width: 22rem; }
+      @media (max-width: 640px) {
+        .review-controls__row { align-items: stretch; flex-direction: column; }
+        .review-controls__row select { max-width: none; }
+      }
     `,
   ],
 })
@@ -267,11 +319,22 @@ export class ReceitaDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly receitaService = inject(ReceitaService);
+  readonly authService = inject(AuthService);
+  private readonly toast = inject(ToastService);
 
   readonly loading = signal(false);
   readonly error = signal<{ message: string } | null>(null);
   readonly receita = signal<ReceitaResponse | null>(null);
+  readonly savingSituation = signal(false);
   private readonly receitaId = signal<string>('');
+  selectedSituation: SituacaoAnalise = 'NORMAL';
+  readonly situationOptions: { value: SituacaoAnalise; label: string }[] = [
+    { value: 'NORMAL', label: 'Normal' },
+    { value: 'SUSPEITA', label: 'Suspeita' },
+    { value: 'FRAUDE_A_CONFIRMAR', label: 'Fraude a confirmar' },
+    { value: 'FRAUDE_CONFIRMADA', label: 'Fraude confirmada' },
+    { value: 'FALSO_POSITIVO', label: 'Falso positivo' },
+  ];
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -287,6 +350,7 @@ export class ReceitaDetailPageComponent implements OnInit {
     this.receitaService.buscarPorId(id).subscribe({
       next: (receita) => {
         this.receita.set(receita);
+        this.selectedSituation = receita.situacaoAnalise;
         this.loading.set(false);
       },
       error: (err) => {
@@ -294,6 +358,27 @@ export class ReceitaDetailPageComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  updateSituation(): void {
+    const receita = this.receita();
+    if (!receita || this.savingSituation()) return;
+
+    this.savingSituation.set(true);
+    this.receitaService
+      .atualizarSituacao(receita.id, { situacaoAnalise: this.selectedSituation })
+      .subscribe({
+        next: (updated) => {
+          this.receita.set(updated);
+          this.selectedSituation = updated.situacaoAnalise;
+          this.toast.success('Situação atualizada', 'A revisão foi salva.');
+          this.savingSituation.set(false);
+        },
+        error: (error: { message?: string }) => {
+          this.toast.error('Falha ao atualizar', error.message || 'Tente novamente.');
+          this.savingSituation.set(false);
+        },
+      });
   }
 
   protected situationLabel(s: string): string {

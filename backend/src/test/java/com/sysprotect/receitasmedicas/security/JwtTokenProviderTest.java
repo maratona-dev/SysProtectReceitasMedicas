@@ -49,6 +49,40 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    @DisplayName("Valida access token e rejeita refresh token como token de acesso")
+    void validaTipoDeAccessToken() {
+        // Arrange
+        JwtProperties props = new JwtProperties();
+        props.setSecret("minha-chave-secreta-de-teste-123");
+        props.setExpirationMs(3600000L);
+        props.setRefreshExpirationMs(86400000L);
+        JwtTokenProvider provider = new JwtTokenProvider(props);
+        String accessToken = provider.createToken("usuario", "ROLE_USER");
+        String refreshToken = provider.createRefreshToken("usuario");
+
+        // Act & Assert
+        assertThat(provider.validateAccessToken(accessToken)).isTrue();
+        assertThat(provider.validateAccessToken(refreshToken)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Valida refresh token e rejeita access token como refresh")
+    void validaTipoDeRefreshToken() {
+        // Arrange
+        JwtProperties props = new JwtProperties();
+        props.setSecret("minha-chave-secreta-de-teste-123");
+        props.setExpirationMs(3600000L);
+        props.setRefreshExpirationMs(86400000L);
+        JwtTokenProvider provider = new JwtTokenProvider(props);
+        String accessToken = provider.createToken("usuario", "ROLE_USER");
+        String refreshToken = provider.createRefreshToken("usuario");
+
+        // Act & Assert
+        assertThat(provider.validateRefreshToken(refreshToken)).isTrue();
+        assertThat(provider.validateRefreshToken(accessToken)).isFalse();
+    }
+
+    @Test
     @DisplayName("validateToken - token nulo ou branco retorna false")
     void validateTokenNuloOuBranco() {
         JwtProperties props = new JwtProperties();

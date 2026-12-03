@@ -1,6 +1,7 @@
 package com.sysprotect.receitasmedicas.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import com.sysprotect.receitasmedicas.service.CustomUserDetailsService;
 
@@ -60,7 +62,7 @@ class JwtAuthenticationFilterTest {
                 )
                 .build();
         when(jwtTokenProvider.resolveToken(request)).thenReturn("token-curto");
-        when(jwtTokenProvider.validateToken("token-curto")).thenReturn(true);
+        when(jwtTokenProvider.validateAccessToken("token-curto")).thenReturn(true);
         when(jwtTokenProvider.getUsername("token-curto")).thenReturn("ana");
         when(userDetailsService.loadUserByUsername("ana")).thenReturn(usuario);
 
@@ -86,7 +88,7 @@ class JwtAuthenticationFilterTest {
         AtomicBoolean cadeiaExecutada = new AtomicBoolean(false);
         FilterChain cadeia = (req, res) -> cadeiaExecutada.set(true);
         when(jwtTokenProvider.resolveToken(request)).thenReturn("token-invalido");
-        when(jwtTokenProvider.validateToken("token-invalido")).thenReturn(false);
+        when(jwtTokenProvider.validateAccessToken("token-invalido")).thenReturn(false);
 
         // Act
         filter.doFilter(request, response, cadeia);
@@ -113,7 +115,7 @@ class JwtAuthenticationFilterTest {
         // Assert
         assertThat(cadeiaExecutada).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        verify(jwtTokenProvider, never()).validateToken("token");
+        verify(jwtTokenProvider, never()).validateAccessToken("token");
     }
 
     @Test
@@ -158,24 +160,61 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("Deve continuar a cadeia quando ocorre erro ao carregar usuário")
-    void deveContinuarQuandoFalhaCarregarUsuario() throws Exception {
+    @DisplayName("Propaga falhas inesperadas ao carregar usuário")
+    void propagaFalhaInesperadaAoCarregarUsuario() {
         // Arrange
         MockHttpServletRequest request = novaRequisicao("GET", "/api/v1/pacientes");
         MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicBoolean cadeiaExecutada = new AtomicBoolean(false);
         FilterChain cadeia = (req, res) -> cadeiaExecutada.set(true);
         when(jwtTokenProvider.resolveToken(request)).thenReturn("token-valido");
-        when(jwtTokenProvider.validateToken("token-valido")).thenReturn(true);
+        when(jwtTokenProvider.validateAccessToken("token-valido")).thenReturn(true);
         when(jwtTokenProvider.getUsername("token-valido")).thenReturn("ana");
         doThrow(new IllegalStateException("falha de usuário"))
                 .when(userDetailsService).loadUserByUsername("ana");
 
         // Act
-        filter.doFilter(request, response, cadeia);
+        assertThatThrownBy(() -> filter.doFilter(request, response, cadeia))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("falha de usuário");
+        assertThat(cadeiaExecutada).isFalse();
+    }
 
-        // Assert
-        assertThat(cadeiaExecutada).isTrue();
+    @Test
+    @DisplayName("Não autentica usuário desabilitado mesmo com access token válido")
+    void naoAutenticaUsuarioDesabilitado() throws Exception {
+        MockHttpServletRequest request = novaRequisicao("GET", "/api/v1/pacientes");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        UserDetails usuarioDesabilitado = User.withUsername("ana")
+                .password("hash")
+                .authorities("ROLE_USER")
+                .disabled(true)
+                .build();
+        when(jwtTokenProvider.resolveToken(request)).thenReturn("token-valido");
+        when(jwtTokenProvider.validateAccessToken("token-valido")).thenReturn(true);
+        when(jwtTokenProvider.getUsername("token-valido")).thenReturn("ana");
+        when(userDetailsService.loadUserByUsername("ana")).thenReturn(usuarioDesabilitado);
+
+        filter.doFilter(request, response, (req, res) -> {
+        });
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    @DisplayName("Continua sem autenticar quando o usuário do token não existe mais")
+    void naoAutenticaUsuarioRemovido() throws Exception {
+        MockHttpServletRequest request = novaRequisicao("GET", "/api/v1/pacientes");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(jwtTokenProvider.resolveToken(request)).thenReturn("token-valido");
+        when(jwtTokenProvider.validateAccessToken("token-valido")).thenReturn(true);
+        when(jwtTokenProvider.getUsername("token-valido")).thenReturn("ana");
+        when(userDetailsService.loadUserByUsername("ana"))
+                .thenThrow(new UsernameNotFoundException("ana"));
+
+        filter.doFilter(request, response, (req, res) -> {
+        });
+
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 

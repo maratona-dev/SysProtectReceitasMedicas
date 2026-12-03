@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 
 /**
@@ -10,12 +10,12 @@ export const adminGuard: CanActivateFn = () => {
   if (authService.isAuthenticated() && authService.hasRole('ADMIN')) {
     return true;
   }
-  return false;
+  return inject(Router).createUrlTree(['/403']);
 };
 
 export const adminMatchGuard: CanMatchFn = () => {
   const authService = inject(AuthService);
-  return (
-    authService.isAuthenticated() && authService.hasRole('ADMIN')
-  );
+  return authService.isAuthenticated() && authService.hasRole('ADMIN')
+    ? true
+    : inject(Router).createUrlTree(['/403']);
 };

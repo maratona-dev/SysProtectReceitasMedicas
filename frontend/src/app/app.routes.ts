@@ -47,21 +47,33 @@ export const routes: Routes = [
         data: { title: 'Dashboard - SysProtect' },
       },
       {
+        path: 'ocr',
+        loadComponent: () =>
+          import('./features/receitas/ocr-submission.page').then(
+            (m) => m.OcrSubmissionPageComponent
+          ),
+        data: { title: 'Enviar receita - SysProtect' },
+      },
+      {
         path: 'receitas',
-        canMatch: [authMatchGuard],
+        canMatch: [authMatchGuard, adminMatchGuard],
+        canActivateChild: [adminGuard],
         loadChildren: () =>
           import('./features/receitas/receitas.routes').then((m) => m.routes),
         data: { title: 'Receitas - SysProtect' },
       },
       {
         path: 'fraudes',
-        canMatch: [authMatchGuard],
+        canMatch: [authMatchGuard, adminMatchGuard],
+        canActivateChild: [adminGuard],
         loadChildren: () =>
           import('./features/fraudes/fraudes.routes').then((m) => m.routes),
         data: { title: 'Fraudes - SysProtect' },
       },
       {
         path: 'pacientes',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
         component: FeaturePlaceholderPageComponent,
         data: {
           title: 'Pacientes',
@@ -74,6 +86,8 @@ export const routes: Routes = [
       },
       {
         path: 'medicos',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
         component: FeaturePlaceholderPageComponent,
         data: {
           title: 'Médicos',
@@ -86,6 +100,8 @@ export const routes: Routes = [
       },
       {
         path: 'medicamentos',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
         component: FeaturePlaceholderPageComponent,
         data: {
           title: 'Medicamentos',
@@ -98,6 +114,8 @@ export const routes: Routes = [
       },
       {
         path: 'analises',
+        canMatch: [adminMatchGuard],
+        canActivateChild: [adminGuard],
         component: FeaturePlaceholderPageComponent,
         data: {
           title: 'Análises',

@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 
 /**
@@ -8,8 +8,11 @@ import { AuthService } from '../auth/auth.service';
  */
 export const noAuthGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
-  if (authService.isUnauthenticated()) {
+  if (!authService.isAuthenticated()) {
     return true;
   }
-  return false;
+  const router = inject(Router);
+  return router.createUrlTree([
+    authService.hasRole('ADMIN') ? '/dashboard' : '/ocr',
+  ]);
 };

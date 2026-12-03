@@ -8,6 +8,6 @@ export interface LoginResponse {
   refreshToken?: string;
   tokenType: string;
   expiresIn: number;
-  username: string;
-  role: string;
+  username?: string;
+  role?: string;
 }

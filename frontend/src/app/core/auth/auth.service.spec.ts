@@ -130,6 +130,17 @@ describe('AuthService', () => {
     expect(service.hasRole('USER')).toBe(false);
   });
 
+  it('should recognize backend roles with the ROLE_ prefix', async () => {
+    const accessToken = makeToken('admin', 'ROLE_ADMIN');
+    const loginPromise = service.login({ username: 'admin', password: 'pass' });
+    const req = httpMock.expectOne(`${baseUrl}/auth/login`);
+    req.flush({ accessToken, tokenType: 'Bearer', expiresIn: 900 });
+    await loginPromise;
+
+    expect(service.hasRole('ADMIN')).toBe(true);
+    expect(service.hasRole('ROLE_ADMIN')).toBe(true);
+  });
+
   it('should expose an error signal on server failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const loginPromise = service.login({ username: 'x', password: 'y' });

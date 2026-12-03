@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 
 /**
@@ -11,8 +11,7 @@ export const authGuard: CanActivateFn = () => {
   if (authService.isAuthenticated()) {
     return true;
   }
-  authService.logout();
-  return false;
+  return inject(Router).createUrlTree(['/login']);
 };
 
 /**
@@ -20,5 +19,7 @@ export const authGuard: CanActivateFn = () => {
  */
 export const authMatchGuard: CanMatchFn = () => {
   const authService = inject(AuthService);
-  return authService.isAuthenticated();
+  return authService.isAuthenticated()
+    ? true
+    : inject(Router).createUrlTree(['/login']);
 };

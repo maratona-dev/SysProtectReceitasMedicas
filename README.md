@@ -7,6 +7,26 @@ https://aistudio.google.com/docs/api-key
 
 ```
 
+# url swagger
+```
+http://localhost:8080/swagger-ui/index.html
+```
+
+```
+mvn -B clean verify
+```
+
+# ATENÇÃO TEM QUE DEFINIR A VARIAVEL DE AMBIENTE COMO SECRETS
+```
+
+GOOGLE_API_KEY
+
+```
+
+# para passar no test
+set GOOGLE_API_KEY=teste
+
+# comandos uteis
 ```
 mvn verify
 start target\site\jacoco\index.html
@@ -16,6 +36,16 @@ mvn test
 mvn clean package -DskipTests=true
 
 ```
+
+
+## Docker Compose Commands
+
+| Command | Action |
+|---|---|
+| `docker compose up -d` | Builds images (if configured), creates and starts containers in detached mode. |
+| `docker compose build` | Builds or rebuilds images defined in the Compose file. |
+| `docker compose push` | Pushes service images to the configured container registry (e.g., Docker Hub). |
+| `docker compose pull` | Pulls service images from the configured container registry. |
 
 # ATENÇÃO , NÃO ESQUECER DE COPIAR O .ENV
 

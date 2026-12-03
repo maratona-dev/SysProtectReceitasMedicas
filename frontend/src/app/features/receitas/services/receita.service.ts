@@ -9,6 +9,7 @@ import {
   ReceitaRequest,
   ReceitaFilters,
   AtualizarSituacaoReceitaRequest,
+  ReceitaProcessamentoResponse,
 } from '../models/receita.models';
 
 const BASE = `${environment.apiUrl}${environment.apiPrefix}/receitas`;
@@ -56,14 +57,23 @@ export class ReceitaService {
     return this.http.post<ReceitaResponse>(BASE, request);
   }
 
+  criarComImagem(
+    request: ReceitaRequest,
+    image: File
+  ): Observable<ReceitaProcessamentoResponse> {
+    const form = new FormData();
+    form.append(
+      'dados',
+      new Blob([JSON.stringify(request)], { type: 'application/json' })
+    );
+    form.append('imagem', image, image.name);
+    return this.http.post<ReceitaProcessamentoResponse>(`${BASE}/com-imagem`, form);
+  }
+
   atualizarSituacao(
     id: string,
     request: AtualizarSituacaoReceitaRequest
   ): Observable<ReceitaResponse> {
     return this.http.patch<ReceitaResponse>(`${BASE}/${id}/situacao`, request);
-  }
-
-  excluir(id: string): Observable<void> {
-    return this.http.delete<void>(`${BASE}/${id}`);
   }
 }

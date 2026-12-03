@@ -3,11 +3,9 @@ package com.sysprotect.receitasmedicas.dto.request;
 import jakarta.validation.constraints.NotBlank;
 
 public record LoginRequestDto(
-
-        @NotBlank(message = "O usuário é obrigatório")
+        @NotBlank(message = "{auth.username.required}")
         String username,
-
-        @NotBlank(message = "A senha é obrigatória")
+        @NotBlank(message = "{auth.password.required}")
         String password
-
-) {}
+) {
+}
