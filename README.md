@@ -6,6 +6,8 @@ start target\site\jacoco\index.html
 
 mvn test
 
+mvn clean package -DskipTests=true
+
 ```
 
 # ATENÇÃO , NÃO ESQUECER DE COPIAR O .ENV
@@ -22,6 +24,14 @@ docker volume create sysprotect-postgres-data
 ```
 ```
 docker run -d --name sysprotect-postgres -e POSTGRES_DB=sysprotect -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 -v sysprotect-postgres-data:/var/lib/postgresql/data --restart unless-stopped postgres:17-alpine
+```
+
+```
+docker exec -it sysprotect-postgres psql -U postgres
+
+DROP DATABASE sysprotect;
+CREATE DATABASE sysprotect;
+
 ```
 
 ## Usuários padrão

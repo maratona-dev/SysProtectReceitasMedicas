@@ -198,6 +198,11 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <spring.devtools.restart.enabled>false</spring.devtools.restart.enabled>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
 
             <plugin>
