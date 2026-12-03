@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-public record ReceitaResponse(
+public record ReceitaResponseDto(
         UUID id,
         String codigoReceita,
         String hashConteudo,
@@ -18,6 +18,7 @@ public record ReceitaResponse(
         String descricaoSituacao,
         PacienteResponseDto paciente,
         MedicoResponseDto medico,
+        UnidadeGestoraResponseDto unidadeGestora,
         List<ReceitaItemResponseDto> itens,
         List<FraudeResponseDto> fraudes
 ) {}

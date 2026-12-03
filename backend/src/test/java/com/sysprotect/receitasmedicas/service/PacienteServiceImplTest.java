@@ -31,6 +31,7 @@ import com.sysprotect.receitasmedicas.exception.RegraDeNegocioException;
 import com.sysprotect.receitasmedicas.mapper.PacienteMapper;
 import com.sysprotect.receitasmedicas.model.Paciente;
 import com.sysprotect.receitasmedicas.repository.PacienteRepository;
+import com.sysprotect.receitasmedicas.repository.ReceitaRepository;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -42,6 +43,9 @@ class PacienteServiceImplTest {
 
     @Mock
     private PacienteMapper pacienteMapper;
+
+    @Mock
+    private ReceitaRepository receitaRepository;
 
     @InjectMocks
     private PacienteServiceImpl pacienteService;
@@ -214,10 +218,27 @@ class PacienteServiceImplTest {
         Paciente paciente = new Paciente(id, "Joao", "12345678901", LocalDate.of(1990, 1, 1), true);
 
         when(pacienteRepository.findById(id)).thenReturn(java.util.Optional.of(paciente));
+        when(receitaRepository.existsByPacienteId(id)).thenReturn(false);
 
         pacienteService.delete(id);
 
         verify(pacienteRepository).delete(paciente);
+    }
+
+    @Test
+    @DisplayName("delete com receitas vinculadas lanca excecao")
+    void deleteComReceitasVinculadas() {
+        UUID id = UUID.randomUUID();
+        Paciente paciente = new Paciente(id, "Joao", "12345678901", LocalDate.of(1990, 1, 1), true);
+
+        when(pacienteRepository.findById(id)).thenReturn(java.util.Optional.of(paciente));
+        when(receitaRepository.existsByPacienteId(id)).thenReturn(true);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                RegraDeNegocioException.class,
+                () -> pacienteService.delete(id));
+
+        verify(pacienteRepository, never()).delete(any(Paciente.class));
     }
 
     @Test

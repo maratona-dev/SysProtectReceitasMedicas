@@ -125,4 +125,23 @@ class JwtTokenProviderTest {
                 NullPointerException.class,
                 () -> new JwtTokenProvider(props));
     }
+
+    @Test
+    @DisplayName("createToken com colecao de roles e isRefreshToken")
+    void deveGerarTokenComMultiplasRolesEDistinguirRefreshToken() {
+        JwtProperties props = new JwtProperties();
+        props.setSecret("minha-chave-secreta-de-teste-123");
+        props.setExpirationMs(3600000L);
+        props.setRefreshExpirationMs(86400000L);
+
+        JwtTokenProvider provider = new JwtTokenProvider(props);
+        String accessToken = provider.createToken("admin", java.util.List.of("ROLE_ADMIN", "ROLE_USER"));
+        String refreshToken = provider.createRefreshToken("admin");
+
+        assertThat(provider.validateToken(accessToken)).isTrue();
+        assertThat(provider.getUsername(accessToken)).isEqualTo("admin");
+        assertThat(provider.isRefreshToken(accessToken)).isFalse();
+        assertThat(provider.isRefreshToken(refreshToken)).isTrue();
+        assertThat(provider.isRefreshToken("invalido")).isFalse();
+    }
 }

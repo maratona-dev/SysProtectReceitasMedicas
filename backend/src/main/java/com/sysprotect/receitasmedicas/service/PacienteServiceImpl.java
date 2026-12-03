@@ -15,6 +15,7 @@ import com.sysprotect.receitasmedicas.exception.RegraDeNegocioException;
 import com.sysprotect.receitasmedicas.mapper.PacienteMapper;
 import com.sysprotect.receitasmedicas.model.Paciente;
 import com.sysprotect.receitasmedicas.repository.PacienteRepository;
+import com.sysprotect.receitasmedicas.repository.ReceitaRepository;
 
 @Service
 @Transactional
@@ -22,12 +23,15 @@ public class PacienteServiceImpl implements PacienteService {
 
     private final PacienteRepository pacienteRepository;
     private final PacienteMapper pacienteMapper;
+    private final ReceitaRepository receitaRepository;
 
     public PacienteServiceImpl(
             PacienteRepository pacienteRepository,
-            PacienteMapper pacienteMapper) {
+            PacienteMapper pacienteMapper,
+            ReceitaRepository receitaRepository) {
         this.pacienteRepository = pacienteRepository;
         this.pacienteMapper = pacienteMapper;
+        this.receitaRepository = receitaRepository;
     }
 
     @Override
@@ -90,6 +94,11 @@ public class PacienteServiceImpl implements PacienteService {
     @Override
     public void delete(UUID id) {
         Paciente paciente = findPacienteById(id);
+
+        if (receitaRepository.existsByPacienteId(id)) {
+            throw new RegraDeNegocioException("paciente.possui.receitas");
+        }
+
         pacienteRepository.delete(paciente);
     }
 

@@ -1,6 +1,7 @@
 package com.sysprotect.receitasmedicas.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -46,10 +47,16 @@ public class Receita {
     @JoinColumn(name = "medico_id", nullable = false)
     private Medico medico;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "unidade_gestora_id", nullable = false)
+    private UnidadeGestora unidadeGestora;
+
     @OneToMany(mappedBy = "receita", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 20)
     private List<ReceitaItem> itens = new ArrayList<>();
 
     @OneToMany(mappedBy = "receita", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @BatchSize(size = 20)
     private List<Fraude> fraudes = new ArrayList<>();
 
     public Receita() {
@@ -58,6 +65,13 @@ public class Receita {
     public Receita(UUID id, String codigoReceita, String hashConteudo, LocalDateTime dataEmissao,
                    LocalDate dataValidade, String assinaturaDigital, Boolean assinaturaValida,
                    Boolean validadeOk, Paciente paciente, Medico medico) {
+        this(id, codigoReceita, hashConteudo, dataEmissao, dataValidade, assinaturaDigital,
+                assinaturaValida, validadeOk, paciente, medico, null);
+    }
+
+    public Receita(UUID id, String codigoReceita, String hashConteudo, LocalDateTime dataEmissao,
+                   LocalDate dataValidade, String assinaturaDigital, Boolean assinaturaValida,
+                   Boolean validadeOk, Paciente paciente, Medico medico, UnidadeGestora unidadeGestora) {
         this.id = id;
         this.codigoReceita = codigoReceita;
         this.hashConteudo = hashConteudo;
@@ -68,6 +82,7 @@ public class Receita {
         this.validadeOk = validadeOk != null ? validadeOk : true;
         this.paciente = paciente;
         this.medico = medico;
+        this.unidadeGestora = unidadeGestora;
     }
 
     public void adicionarItem(ReceitaItem item) {
@@ -158,6 +173,14 @@ public class Receita {
 
     public void setMedico(Medico medico) {
         this.medico = medico;
+    }
+
+    public UnidadeGestora getUnidadeGestora() {
+        return unidadeGestora;
+    }
+
+    public void setUnidadeGestora(UnidadeGestora unidadeGestora) {
+        this.unidadeGestora = unidadeGestora;
     }
 
     public List<ReceitaItem> getItens() {
