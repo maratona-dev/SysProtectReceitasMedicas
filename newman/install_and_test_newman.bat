@@ -111,11 +111,22 @@ if not exist "%~dp0%POSTMAN_COLLECTION%" (
     goto error
 )
 
+REM Resolve the same key used by the running Compose API, or its resolved Compose config.
+if not defined JWT_SECRET_BASE64 (
+    for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "$project = '%~dp0..'; $file = '%~dp0..\docker-compose.yml'; $secret = $env:JWT_SECRET; if (-not $secret) { $id = docker compose --project-directory $project -f $file ps -q backend 2>$null | Select-Object -First 1; if ($id) { $items = docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $id; $line = $items | Where-Object { $_ -match '^JWT_SECRET=' } | Select-Object -First 1; if ($line) { $secret = $line.Substring('JWT_SECRET='.Length) } } }; if (-not $secret) { $cfg = docker compose --project-directory $project -f $file config --format json | ConvertFrom-Json; $secret = [string]$cfg.services.backend.environment.JWT_SECRET }; if ($secret) { $b = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($secret)).TrimEnd('='); [Console]::Write($b.Replace('+','-').Replace('/','_')) }"`) do set "JWT_SECRET_BASE64=%%A"
+)
+
+if not defined JWT_SECRET_BASE64 (
+    echo [ERROR] JWT_SECRET is missing.
+    echo Configure JWT_SECRET or make the Compose API configuration available.
+    goto error
+)
+
 echo Log file: %LOG_FILE%
 echo.
 
 set "NEWMAN_EXIT_CODE=1"
-call newman run "%~dp0%POSTMAN_COLLECTION%" --env-var "baseUrl=%POSTMAN_BASE_URL%" > "%LOG_FILE%" 2>&1
+call newman run "%~dp0%POSTMAN_COLLECTION%" --env-var "baseUrl=%POSTMAN_BASE_URL%" --env-var "jwtSecretBase64=%JWT_SECRET_BASE64%" > "%LOG_FILE%" 2>&1
 
 if not exist "%LOG_FILE%" (
     echo [ERROR] Newman could not create its log file.

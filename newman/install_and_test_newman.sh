@@ -23,7 +23,7 @@ POSTMAN_COLLECTION="${POSTMAN_COLLECTION:-SysProtect.postman_collection.json}"
 POSTMAN_BASE_URL="${POSTMAN_BASE_URL:-http://localhost:8080}"
 
 # Log configuration
-LOG_FILE="$SCRIPT_DIR/newman_execucao.log"
+LOG_FILE="${LOG_FILE:-$SCRIPT_DIR/newman_execucao_$(date +%Y%m%d_%H%M%S).log}"
 
 # Capture complete terminal output
 exec > >(tee "$LOG_FILE") 2>&1
@@ -42,24 +42,6 @@ echo
 if [[ "$POSTMAN_COLLECTION" != /* ]]; then
     POSTMAN_COLLECTION="$SCRIPT_DIR/$POSTMAN_COLLECTION"
 fi
-
-# ------------------------------------------------------------
-# Load JWT_SECRET from repository .env
-# ------------------------------------------------------------
-
-if [[ -z "${JWT_SECRET:-}" && -f "$SCRIPT_DIR/../.env" ]]; then
-    JWT_SECRET="$(
-        grep -m 1 '^JWT_SECRET=' "$SCRIPT_DIR/../.env" |
-        cut -d '=' -f 2- || true
-    )"
-fi
-
-# Remove optional surrounding quotes
-JWT_SECRET="${JWT_SECRET:-}"
-JWT_SECRET="${JWT_SECRET%\"}"
-JWT_SECRET="${JWT_SECRET#\"}"
-JWT_SECRET="${JWT_SECRET%\'}"
-JWT_SECRET="${JWT_SECRET#\'}"
 
 # ------------------------------------------------------------
 # 1. Check Node.js
@@ -136,9 +118,38 @@ echo
 echo "[5/5] Executing SysProtect Postman collection..."
 echo
 
-if [[ -z "$JWT_SECRET" ]]; then
+if [[ -z "${JWT_SECRET_BASE64:-}" ]]; then
+    if [[ -n "${JWT_SECRET:-}" ]]; then
+        JWT_SECRET_BASE64="$(
+            printf '%s' "$JWT_SECRET" |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(Buffer.from(s,"utf8").toString("base64url")));'
+        )"
+    else
+        COMPOSE_PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+        COMPOSE_FILE="$COMPOSE_PROJECT_DIR/docker-compose.yml"
+        API_CONTAINER_ID="$(
+            docker compose --project-directory "$COMPOSE_PROJECT_DIR" -f "$COMPOSE_FILE" ps -q backend 2>/dev/null |
+            head -n 1 || true
+        )"
+
+        if [[ -n "$API_CONTAINER_ID" ]]; then
+            JWT_SECRET_BASE64="$(
+                docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$API_CONTAINER_ID" |
+                awk -F= '$1 == "JWT_SECRET" { sub(/^JWT_SECRET=/, ""); print; exit }' |
+                node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(Buffer.from(s,"utf8").toString("base64url")));'
+            )"
+        else
+            JWT_SECRET_BASE64="$(
+                docker compose --project-directory "$COMPOSE_PROJECT_DIR" -f "$COMPOSE_FILE" config --format json |
+                node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const value=JSON.parse(s).services.backend.environment.JWT_SECRET;if(typeof value==="string"&&value)process.stdout.write(Buffer.from(value,"utf8").toString("base64url"));});'
+            )"
+        fi
+    fi
+fi
+
+if [[ -z "$JWT_SECRET_BASE64" ]]; then
     echo "[ERROR] JWT_SECRET is missing."
-    echo "Configure JWT_SECRET in the environment or repository .env."
+    echo "Configure JWT_SECRET or make the Compose API configuration available."
     exit 1
 fi
 
@@ -149,7 +160,7 @@ fi
 
 if ! newman run "$POSTMAN_COLLECTION" \
     --env-var "baseUrl=$POSTMAN_BASE_URL" \
-    --env-var "jwtSecret=$JWT_SECRET"; then
+    --env-var "jwtSecretBase64=$JWT_SECRET_BASE64"; then
 
     echo
     echo "[ERROR] Postman tests failed!"

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b4b9dbaf-8ae5-47ba-b9ac-a779244bc841",
     "name": "SysProtect API Integration Tests",
-    "description": "Integration collection for the SysProtect API. It obtains access and refresh tokens through the real login endpoints, tests protected routes, and uses seeded development data.",
+    "description": "Integration collection for the SysProtect API. Set jwtSecretBase64 to the Base64URL-encoded JWT_SECRET used by the API. It obtains tokens through login, tests protected routes, and uses seeded development data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -45,6 +45,26 @@
       "key": "userToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "invalidSignatureToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expiredToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expiredRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "validGeneratedToken",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -80,7 +100,30 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Login admin retorna 200\",()=>pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { const body = pm.response.json(); pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\"); pm.expect(body.expiresIn).to.be.a(\"number\").and.above(0);}); pm.collectionVariables.set(\"adminToken\",body.accessToken); pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken); }"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\"); pm.expect(body.expiresIn).to.be.a(\"number\").and.above(0);});",
+                  "  pm.collectionVariables.set(\"adminToken\",body.accessToken);",
+                  "  pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken);",
+                  "  const parts = body.accessToken.split(\".\");",
+                  "  const changedSignature = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
+                  "  pm.collectionVariables.set(\"invalidSignatureToken\",parts[0] + \".\" + parts[1] + \".\" + changedSignature);",
+                  "  const jwtSecretBase64 = pm.environment.get(\"jwtSecretBase64\");",
+                  "  pm.test(\"jwtSecretBase64 is configured for generated-token tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
+                  "  if (jwtSecretBase64) {",
+                  "    const CryptoJS = require(\"crypto-js\");",
+                  "    let encodedSecret = jwtSecretBase64.replace(/-/g,\"+\").replace(/_/g,\"/\");",
+                  "    while (encodedSecret.length % 4) encodedSecret += \"=\";",
+                  "    const jwtSecret = CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedSecret));",
+                  "    const base64UrlEncode = value => CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value)).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\");",
+                  "    const header = base64UrlEncode(JSON.stringify({alg:\"HS256\",typ:\"JWT\"}));",
+                  "    const now = Math.floor(Date.now() / 1000);",
+                  "    const createToken = (tokenType,issuedAt,expiresAt) => { const payload = base64UrlEncode(JSON.stringify({sub:pm.collectionVariables.get(\"adminUsername\"),tokenType,iat:issuedAt,exp:expiresAt})); const signingInput = header + \".\" + payload; const signature = CryptoJS.HmacSHA256(signingInput,jwtSecret).toString(CryptoJS.enc.Base64).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\"); return signingInput + \".\" + signature; };",
+                  "    pm.collectionVariables.set(\"expiredToken\",createToken(\"ACCESS\",now-600,now-300));",
+                  "    pm.collectionVariables.set(\"expiredRefreshToken\",createToken(\"REFRESH\",now-600,now-300));",
+                  "    pm.collectionVariables.set(\"validGeneratedToken\",createToken(\"ACCESS\",now,now+300));",
+                  "  }",
+                  "}"
                 ]
               }
             }
@@ -176,6 +219,38 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Access token n?o pode renovar sess?o\",()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rejeita refresh token expirado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{expiredRefreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh token expirado retorna 401\",()=>pm.response.to.have.status(401));",
+                  "pm.test(\"Erro do refresh mantém o contrato da API\",()=>{const body=pm.response.json();pm.expect(body.status).to.eql(401);pm.expect(body.erro).to.eql(\"Unauthorized\");pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(body.dataHora)).not.to.be.NaN;});"
                 ]
               }
             }
@@ -341,7 +416,46 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Missing token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Missing token is unauthorized\",()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept valid JWT signed with configured secret",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/receitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "receitas"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{validGeneratedToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"JWT assinado com jwtSecret é autenticado\",()=>pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -378,7 +492,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Malformed token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Malformed token is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -415,7 +529,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Invalid signature is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Invalid signature is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -452,7 +566,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expired token is forbidden\",()=>pm.response.to.have.status(403));"
+                  "pm.test(\"Expired token is unauthorized\",()=>pm.response.to.have.status(401));"
                 ]
               }
             }
@@ -1330,7 +1444,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"JSON inv?lido\"));"
+                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"Corpo JSON\"));"
                 ]
               }
             }
@@ -3032,7 +3146,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"NEWMAN-IA-{{$guid}}\",\"medicamentos\":[]}",
+              "raw": "{\"receitaId\":\"{{seededRecipeId}}\",\"codigoReceita\":\"{{seededRecipeCode}}\",\"assinaturaValida\":true,\"validadeOk\":true,\"crmAtivo\":true,\"medicamentos\":[]}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3086,7 +3200,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"medicamentos\":[]}",
+              "raw": "{\"codigoReceita\":\"NEWMAN-INVALID-{{$guid}}\",\"assinaturaValida\":false,\"validadeOk\":true,\"crmAtivo\":true,\"medicamentos\":[]}",
               "options": {
                 "raw": {
                   "language": "json"

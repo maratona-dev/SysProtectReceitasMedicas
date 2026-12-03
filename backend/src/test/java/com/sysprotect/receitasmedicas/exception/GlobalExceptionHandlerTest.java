@@ -22,6 +22,7 @@ import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
@@ -254,5 +255,21 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().status()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
         assertThat(response.getBody().erro()).isEqualTo(HttpStatus.UNAUTHORIZED.getReasonPhrase());
         assertThat(response.getBody().mensagem()).isEqualTo("Credenciais inválidas ou token expirado.");
+    }
+
+    @Test
+    @DisplayName("tratarAcessoNegado retorna 403")
+    void tratarAcessoNegado() {
+        when(messageSource.getMessage(eq("auth.access.denied"), eq(null), eq(Locale.ROOT)))
+                .thenReturn("Acesso negado para este usuário.");
+
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarAcessoNegado(new AccessDeniedException("Acesso negado"), Locale.ROOT);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(response.getBody().erro()).isEqualTo(HttpStatus.FORBIDDEN.getReasonPhrase());
+        assertThat(response.getBody().mensagem()).isEqualTo("Acesso negado para este usuário.");
     }
 }
