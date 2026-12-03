@@ -35,6 +35,9 @@ class ModelTest {
         usuario.setPassword("novo-hash");
         usuario.setFullName("Ana S.");
         usuario.setEnabled(false);
+        usuario.setMfaEnabled(true);
+        usuario.setTotpSecretEncrypted("encrypted-totp-secret");
+        usuario.setMfaLastAcceptedTimeStep(42L);
         usuario.setRoles(Set.of(role));
         usuario.setUnidadesGestoras(Set.of(unidade));
 
@@ -44,6 +47,9 @@ class ModelTest {
         assertThat(usuario.getPassword()).isEqualTo("novo-hash");
         assertThat(usuario.getFullName()).isEqualTo("Ana S.");
         assertThat(usuario.isEnabled()).isFalse();
+        assertThat(usuario.isMfaEnabled()).isTrue();
+        assertThat(usuario.getTotpSecretEncrypted()).isEqualTo("encrypted-totp-secret");
+        assertThat(usuario.getMfaLastAcceptedTimeStep()).isEqualTo(42L);
         assertThat(usuario.getRoles()).containsExactly(role);
         assertThat(usuario.getUnidadesGestoras()).containsExactly(unidade);
         assertThat(new AppUser("ana", "hash", "Ana Silva").isEnabled()).isTrue();

@@ -37,6 +37,15 @@ public class AppUser {
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;
 
+    @Column(name = "mfa_enabled", nullable = false)
+    private boolean mfaEnabled;
+
+    @Column(name = "totp_secret_encrypted", length = 512)
+    private String totpSecretEncrypted;
+
+    @Column(name = "mfa_last_accepted_time_step")
+    private Long mfaLastAcceptedTimeStep;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "user_role",
@@ -101,6 +110,30 @@ public class AppUser {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isMfaEnabled() {
+        return mfaEnabled;
+    }
+
+    public void setMfaEnabled(boolean mfaEnabled) {
+        this.mfaEnabled = mfaEnabled;
+    }
+
+    public String getTotpSecretEncrypted() {
+        return totpSecretEncrypted;
+    }
+
+    public void setTotpSecretEncrypted(String totpSecretEncrypted) {
+        this.totpSecretEncrypted = totpSecretEncrypted;
+    }
+
+    public Long getMfaLastAcceptedTimeStep() {
+        return mfaLastAcceptedTimeStep;
+    }
+
+    public void setMfaLastAcceptedTimeStep(Long mfaLastAcceptedTimeStep) {
+        this.mfaLastAcceptedTimeStep = mfaLastAcceptedTimeStep;
     }
 
     public Set<RoleModel> getRoles() {

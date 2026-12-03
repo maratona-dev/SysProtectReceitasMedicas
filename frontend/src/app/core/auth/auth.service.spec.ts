@@ -46,16 +46,7 @@ describe('AuthService', () => {
     return `${header}.${payload}.signature`;
   };
 
-  it('should login and store token in memory', async () => {
-    const accessToken = makeToken('admin', 'ADMIN');
-    const mockResponse = {
-      accessToken,
-      tokenType: 'Bearer',
-      expiresIn: 900,
-      username: 'admin',
-      role: 'ADMIN',
-    };
-
+  it('should require MFA setup before storing an access token', async () => {
     const loginPromise = service.login({
       username: 'admin',
       password: 'Admin@123',
@@ -64,9 +55,51 @@ describe('AuthService', () => {
     const req = httpMock.expectOne(`${baseUrl}/auth/login`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ username: 'admin', password: 'Admin@123' });
-    req.flush(mockResponse);
+    req.flush({
+      stage: 'MFA_SETUP_REQUIRED',
+      challengeToken: 'setup-challenge',
+      totpSecret: 'secret',
+      otpauthUri: 'otpauth://totp/SysProtect%3Aadmin',
+    });
 
+    const response = await loginPromise;
+    expect(response.stage).toBe('MFA_SETUP_REQUIRED');
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.getAccessToken()).toBeNull();
+  });
+
+  it('should store an access token only after MFA verification', async () => {
+    const accessToken = makeToken('admin', 'ADMIN');
+    const loginPromise = service.login({ username: 'admin', password: 'Admin@123' });
+    const loginRequest = httpMock.expectOne(`${baseUrl}/auth/login`);
+    loginRequest.flush({
+      stage: 'MFA_SETUP_REQUIRED',
+      challengeToken: 'setup-challenge',
+      totpSecret: 'secret',
+      otpauthUri: 'otpauth://totp/SysProtect%3Aadmin',
+    });
     await loginPromise;
+
+    const verificationPromise = service.completeMfa({
+      challengeToken: 'setup-challenge',
+      code: '123456',
+    });
+    const verificationRequest = httpMock.expectOne(`${baseUrl}/auth/mfa/verify`);
+    expect(verificationRequest.request.method).toBe('POST');
+    expect(verificationRequest.request.body).toEqual({
+      challengeToken: 'setup-challenge',
+      code: '123456',
+    });
+    const mockResponse = {
+      stage: 'AUTHENTICATED',
+      accessToken,
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      username: 'admin',
+      role: 'ADMIN',
+    };
+    verificationRequest.flush(mockResponse);
+    await verificationPromise;
 
     expect(service.isAuthenticated()).toBe(true);
     expect(service.getAccessToken()).toBe(accessToken);
@@ -90,18 +123,29 @@ describe('AuthService', () => {
 
   it('should logout and clear token', async () => {
     const accessToken = makeToken('admin', 'ADMIN');
+    const loginPromise = service.login({ username: 'admin', password: 'Admin@123' });
+    const loginRequest = httpMock.expectOne(`${baseUrl}/auth/login`);
+    loginRequest.flush({
+      stage: 'MFA_REQUIRED',
+      challengeToken: 'login-challenge',
+    });
+    await loginPromise;
+
+    const verificationPromise = service.completeMfa({
+      challengeToken: 'login-challenge',
+      code: '123456',
+    });
+    const verificationRequest = httpMock.expectOne(`${baseUrl}/auth/mfa/verify`);
     const mockResponse = {
+      stage: 'AUTHENTICATED',
       accessToken,
       tokenType: 'Bearer',
       expiresIn: 900,
       username: 'admin',
       role: 'ADMIN',
     };
-
-    const loginPromise = service.login({ username: 'admin', password: 'Admin@123' });
-    const req = httpMock.expectOne(`${baseUrl}/auth/login`);
-    req.flush(mockResponse);
-    await loginPromise;
+    verificationRequest.flush(mockResponse);
+    await verificationPromise;
 
     expect(service.isAuthenticated()).toBe(true);
 
@@ -113,18 +157,26 @@ describe('AuthService', () => {
 
   it('should report hasRole correctly', async () => {
     const accessToken = makeToken('admin', 'ADMIN');
+    const loginPromise = service.login({ username: 'admin', password: 'Admin@123' });
+    const loginRequest = httpMock.expectOne(`${baseUrl}/auth/login`);
+    loginRequest.flush({ stage: 'MFA_REQUIRED', challengeToken: 'login-challenge' });
+    await loginPromise;
+
+    const verificationPromise = service.completeMfa({
+      challengeToken: 'login-challenge',
+      code: '123456',
+    });
+    const verificationRequest = httpMock.expectOne(`${baseUrl}/auth/mfa/verify`);
     const mockResponse = {
+      stage: 'AUTHENTICATED',
       accessToken,
       tokenType: 'Bearer',
       expiresIn: 900,
       username: 'admin',
       role: 'ADMIN',
     };
-
-    const loginPromise = service.login({ username: 'admin', password: 'Admin@123' });
-    const req = httpMock.expectOne(`${baseUrl}/auth/login`);
-    req.flush(mockResponse);
-    await loginPromise;
+    verificationRequest.flush(mockResponse);
+    await verificationPromise;
 
     expect(service.hasRole('ADMIN')).toBe(true);
     expect(service.hasRole('USER')).toBe(false);
@@ -134,8 +186,20 @@ describe('AuthService', () => {
     const accessToken = makeToken('admin', 'ROLE_ADMIN');
     const loginPromise = service.login({ username: 'admin', password: 'pass' });
     const req = httpMock.expectOne(`${baseUrl}/auth/login`);
-    req.flush({ accessToken, tokenType: 'Bearer', expiresIn: 900 });
+    req.flush({ stage: 'MFA_REQUIRED', challengeToken: 'login-challenge' });
     await loginPromise;
+    const verificationPromise = service.completeMfa({
+      challengeToken: 'login-challenge',
+      code: '123456',
+    });
+    const verificationRequest = httpMock.expectOne(`${baseUrl}/auth/mfa/verify`);
+    verificationRequest.flush({
+      stage: 'AUTHENTICATED',
+      accessToken,
+      tokenType: 'Bearer',
+      expiresIn: 900,
+    });
+    await verificationPromise;
 
     expect(service.hasRole('ADMIN')).toBe(true);
     expect(service.hasRole('ROLE_ADMIN')).toBe(true);

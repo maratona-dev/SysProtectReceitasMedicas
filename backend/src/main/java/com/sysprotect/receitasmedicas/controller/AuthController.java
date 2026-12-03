@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sysprotect.receitasmedicas.dto.request.LoginRequestDto;
+import com.sysprotect.receitasmedicas.dto.request.MfaVerificationRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.RefreshTokenRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.AuthResponseDto;
 import com.sysprotect.receitasmedicas.service.AuthService;
@@ -32,6 +33,13 @@ public class AuthController {
     @Operation(summary = "Autentica usuário e retorna token de acesso JWT")
     public ResponseEntity<AuthResponseDto> login(@Valid @RequestBody LoginRequestDto request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/mfa/verify")
+    @Operation(summary = "Confirma a configuração ou o código TOTP e conclui a autenticação")
+    public ResponseEntity<AuthResponseDto> verifyMfa(
+            @Valid @RequestBody MfaVerificationRequestDto request) {
+        return ResponseEntity.ok(authService.verifyMfa(request));
     }
 
     @PostMapping("/refresh")

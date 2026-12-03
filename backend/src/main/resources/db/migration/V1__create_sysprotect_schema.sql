@@ -378,3 +378,33 @@ CREATE TABLE audit_log (
 
 CREATE INDEX idx_audit_log_created_at ON audit_log (created_at DESC);
 CREATE INDEX idx_audit_log_actor_username ON audit_log (actor_username);
+
+ALTER TABLE app_user
+    ADD COLUMN mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN totp_secret_encrypted VARCHAR(512),
+    ADD COLUMN mfa_last_accepted_time_step BIGINT;
+
+CREATE TABLE mfa_challenge (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    challenge_type VARCHAR(16) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT uk_mfa_challenge_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_mfa_challenge_user FOREIGN KEY (user_id)
+        REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT chk_mfa_challenge_type
+        CHECK (challenge_type IN ('ENROLLMENT', 'LOGIN')),
+    CONSTRAINT chk_mfa_challenge_attempts
+        CHECK (failed_attempts BETWEEN 0 AND 5)
+);
+
+CREATE INDEX idx_mfa_challenge_user_expiry
+    ON mfa_challenge (user_id, expires_at);
+
+ALTER TABLE mfa_challenge
+    ALTER COLUMN token_hash TYPE VARCHAR(64);
+

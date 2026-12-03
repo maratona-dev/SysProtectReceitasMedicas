@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
-import { LoginRequest, LoginResponse } from '../models/auth.model';
+import { LoginRequest, LoginResponse, MfaVerificationRequest } from '../models/auth.model';
 import { AuthUser, UserRole, JwtPayload } from '../models/user.model';
 import { ApiError } from '../models/api-error.model';
 
@@ -107,43 +107,76 @@ export class AuthService {
     this.errorSignal.set(error);
   }
 
-  /** Autentica o usuário e lê a role retornada no JWT. */
-  login(credentials: LoginRequest): Promise<LoginResponse> {
+  /** Verifies the password and returns either an MFA challenge or an authenticated session. */
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
     this.statusSignal.set('authenticating');
     this.setError(null);
 
-    return firstValueFrom(
-      this.http.post<LoginResponse>(`${this.baseUrl}/auth/login`, credentials)
-    ).then((response) => {
-        if (!response?.accessToken) {
-          throw new Error('Resposta de autenticação inválida');
+    try {
+      const response = await firstValueFrom(
+        this.http.post<LoginResponse>(`${this.baseUrl}/auth/login`, credentials),
+      );
+      if (response.stage === 'MFA_SETUP_REQUIRED' || response.stage === 'MFA_REQUIRED') {
+        if (!response.challengeToken) {
+          throw new Error('A resposta de autenticação não contém um desafio MFA.');
         }
-        const payload = decodeJwtPayload(response.accessToken);
-        if (!payload?.sub) {
-          throw new Error('O servidor retornou um token inválido.');
-        }
-        const role = response.role || payload.role;
-        if (!role) {
-          throw new Error('O token não contém o perfil do usuário.');
-        }
-        const user: AuthUser = {
-          id: payload.sub,
-          username: response.username || credentials.username,
-          fullName: response.username || credentials.username,
-          enabled: true,
-          roles: [{ id: '', name: role, enabled: true }],
-          unidadesGestoras: [],
-        };
-        this.setAuthenticated(user, response.accessToken);
-        return response;
-      })
-      .catch((error: unknown) => {
         this.setAuthenticated(null, null);
-        const apiError = this.extractApiError(error);
-        this.setError(apiError);
-        this.statusSignal.set('error');
-        throw apiError;
-      });
+        return response;
+      }
+      this.acceptAuthenticatedResponse(response, credentials.username);
+      return response;
+    } catch (error: unknown) {
+      this.handleAuthenticationError(error);
+    }
+  }
+
+  async completeMfa(challenge: MfaVerificationRequest): Promise<LoginResponse> {
+    this.statusSignal.set('authenticating');
+    this.setError(null);
+    try {
+      const response = await firstValueFrom(
+        this.http.post<LoginResponse>(`${this.baseUrl}/auth/mfa/verify`, challenge),
+      );
+      if (response.stage !== 'AUTHENTICATED') {
+        throw new Error('A verificação MFA não concluiu a autenticação.');
+      }
+      this.acceptAuthenticatedResponse(response, '');
+      return response;
+    } catch (error: unknown) {
+      this.handleAuthenticationError(error);
+    }
+  }
+
+  private acceptAuthenticatedResponse(response: LoginResponse, fallbackUsername: string): void {
+    if (!response?.accessToken) {
+      throw new Error('Resposta de autenticação inválida.');
+    }
+    const payload = decodeJwtPayload(response.accessToken);
+    if (!payload?.sub) {
+      throw new Error('O servidor retornou um token inválido.');
+    }
+    const role = response.role || payload.role;
+    if (!role) {
+      throw new Error('O token não contém o perfil do usuário.');
+    }
+    const username = response.username || fallbackUsername || payload.sub;
+    const user: AuthUser = {
+      id: payload.sub,
+      username,
+      fullName: username,
+      enabled: true,
+      roles: [{ id: '', name: role, enabled: true }],
+      unidadesGestoras: [],
+    };
+    this.setAuthenticated(user, response.accessToken);
+  }
+
+  private handleAuthenticationError(error: unknown): never {
+    this.setAuthenticated(null, null);
+    const apiError = this.extractApiError(error);
+    this.setError(apiError);
+    this.statusSignal.set('error');
+    throw apiError;
   }
 
   /**

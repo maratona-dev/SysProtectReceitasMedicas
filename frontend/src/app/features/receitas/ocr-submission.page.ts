@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ReceitaService } from './services/receita.service';
 import { OcrService } from './services/ocr.service';
 import { LookupOption, ReferenceDataService } from './services/reference-data.service';
 import { EnumCatalogService } from '../admin/enum-catalog.service';
+import { UnitContextService } from '../../core/services/unit-context.service';
 import {
   ReceitaProcessamentoResponse,
   ReceitaRequest,
@@ -27,7 +28,7 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
           <p>Envie uma foto, revise os dados lidos e confirme o cadastro para análise.</p>
         </div>
         <p *ngIf="referencesLoading()" class="form-hint">Carregando cadastros disponíveis…</p>
-        <p *ngIf="!referencesLoading() && !units().length" class="form-hint">
+        <p *ngIf="!unitContext.loading() && !unitContext.units().length" class="form-hint">
           Sua conta não possui uma unidade gestora ativa. Solicite a associação ao administrador.
         </p>
       </header>
@@ -142,9 +143,14 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/tiff', 'image/b
                 </label>
                 <label class="field">
                   <span>Unidade gestora</span>
-                  <select class="form-select" formControlName="unidadeGestoraId" [disabled]="referencesLoading()">
+                  <select
+                    class="form-select"
+                    formControlName="unidadeGestoraId"
+                    [disabled]="referencesLoading() || unitContext.loading() || !unitContext.units().length"
+                    (change)="onUnitSelectionChanged($event)"
+                  >
                     <option value="">Selecione uma unidade</option>
-                    <option *ngFor="let option of units()" [value]="option.id">{{ option.label }}</option>
+                    <option *ngFor="let option of unitContext.units()" [value]="option.id">{{ option.label }}</option>
                   </select>
                 </label>
                 <label class="field">
@@ -251,11 +257,11 @@ export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
   private readonly receitaService = inject(ReceitaService);
   private readonly referenceService = inject(ReferenceDataService);
   private readonly enumCatalogService = inject(EnumCatalogService);
+  readonly unitContext = inject(UnitContextService);
   private readonly toast = inject(ToastService);
 
   readonly patients = signal<LookupOption[]>([]);
   readonly doctors = signal<LookupOption[]>([]);
-  readonly units = signal<LookupOption[]>([]);
   readonly medicines = signal<LookupOption[]>([]);
   readonly referencesLoading = signal(true);
   readonly processingStatusLabels = signal<Record<string, string>>({});
@@ -283,18 +289,25 @@ export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
     posologia: [''],
   });
 
+  constructor() {
+    effect(() => {
+      const unitId = this.unitContext.selectedUnitId();
+      if (unitId && this.form.controls.unidadeGestoraId.value !== unitId) {
+        this.form.controls.unidadeGestoraId.setValue(unitId);
+      }
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     const requests = await Promise.allSettled([
       firstValueFrom(this.referenceService.pacientes()),
       firstValueFrom(this.referenceService.medicos()),
-      firstValueFrom(this.referenceService.unidadesDoUsuario()),
       firstValueFrom(this.referenceService.medicamentos()),
       firstValueFrom(this.enumCatalogService.listar()),
     ]);
-    const [patients, doctors, units, medicines, enums] = requests;
+    const [patients, doctors, medicines, enums] = requests;
     if (patients.status === 'fulfilled') this.patients.set(patients.value.content);
     if (doctors.status === 'fulfilled') this.doctors.set(doctors.value.content);
-    if (units.status === 'fulfilled') this.units.set(units.value);
     if (medicines.status === 'fulfilled') this.medicines.set(medicines.value.content);
     if (enums.status === 'fulfilled') {
       this.processingStatusLabels.set(Object.fromEntries(
@@ -313,13 +326,17 @@ export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
     this.error.set('');
     this.extracted.set(false);
     this.ocrText.set('');
-    this.form.reset({ quantidade: 1 });
+    this.form.reset({
+      quantidade: 1,
+      unidadeGestoraId: this.unitContext.selectedUnitId(),
+    });
     this.revokePreview();
 
     if (!file) {
       this.selectedFile.set(null);
       return;
     }
+
     if (!ALLOWED_TYPES.has(file.type)) {
       this.selectedFile.set(null);
       this.error.set('Formato inválido. Envie PNG, JPG, TIFF ou BMP.');
@@ -342,6 +359,11 @@ export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
     this.selectedFile.set(file);
     this.previewUrl.set(URL.createObjectURL(file));
     input.value = '';
+  }
+
+  onUnitSelectionChanged(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    this.unitContext.select(select.value);
   }
 
   async extractText(): Promise<void> {
@@ -421,7 +443,10 @@ export class OcrSubmissionPageComponent implements OnInit, OnDestroy {
     this.extracted.set(false);
     this.created.set(null);
     this.error.set('');
-    this.form.reset({ quantidade: 1 });
+    this.form.reset({
+      quantidade: 1,
+      unidadeGestoraId: this.unitContext.selectedUnitId(),
+    });
   }
 
   ngOnDestroy(): void {

@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaItemRequestDto;
@@ -94,23 +95,25 @@ class ReceitaControllerTest {
     void criarComImagem() throws Exception {
         // Arrange
         ReceitaController controller = new ReceitaController(service);
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getName()).thenReturn("user");
         ReceitaRequestDto request = new ReceitaRequestDto("R-IMG", "HASH-IMG", LocalDateTime.now(),
                 LocalDate.now().plusDays(1), null, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 List.of(new ReceitaItemRequestDto(UUID.randomUUID(), java.math.BigDecimal.ONE, 1, null)));
         UUID receitaId = UUID.randomUUID();
-        when(service.createComImagem(eq(request), any(), eq("receita.png"), eq("image/png")))
+        when(service.createComImagem(eq(request), any(), eq("receita.png"), eq("image/png"), eq("user")))
                 .thenReturn(response(receitaId));
         MockMultipartFile imagem = new MockMultipartFile("imagem", "receita.png", "image/png", new byte[] {1, 2});
 
         // Act
-        var result = controller.criarComImagem(request, imagem);
+        var result = controller.criarComImagem(request, imagem, authentication);
 
         // Assert
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(result.getBody().receitaId()).isEqualTo(receitaId);
         assertThat(result.getBody().status()).isEqualTo(
                 com.sysprotect.receitasmedicas.enums.StatusProcessamentoReceita.PENDENTE);
-        verify(service).createComImagem(eq(request), any(), eq("receita.png"), eq("image/png"));
+        verify(service).createComImagem(eq(request), any(), eq("receita.png"), eq("image/png"), eq("user"));
     }
 
     @Test @DisplayName("Exclui receita e responde sem conteúdo")

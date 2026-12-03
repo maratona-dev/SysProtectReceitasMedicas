@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b4b9dbaf-8ae5-47ba-b9ac-a779244bc841",
     "name": "SysProtect API Integration Tests",
-    "description": "Integration collection for the SysProtect API. Set jwtSecretBase64 to the Base64URL-encoded JWT_SECRET used by the API. It obtains tokens through login, tests protected routes, and uses seeded development data.",
+    "description": "Integration collection for the SysProtect API. Set jwtSecretBase64 to the Base64URL-encoded JWT_SECRET used by the API. It verifies first-time MFA setup without enrolling seed accounts, signs test tokens for protected routes, and uses seeded development data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -102,19 +102,12 @@
                   "pm.test(\"Login admin retorna 200\",()=>pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "  const body = pm.response.json();",
-                  "  pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\"); pm.expect(body.expiresIn).to.be.a(\"number\").and.above(0);});",
+                  "  pm.test(\"Admin precisa configurar MFA no primeiro acesso\",()=>pm.expect(body.stage).to.eql(\"MFA_SETUP_REQUIRED\"));",
+                  "  pm.test(\"Login admin retorna desafio MFA\",()=>pm.expect(body.challengeToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"Login admin retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);});",
                   "  const CryptoJS = require(\"crypto-js\");",
-                  "  const parts = body.accessToken.split(\".\");",
-                  "  let encodedPayload = parts[1].replace(/-/g,\"+\").replace(/_/g,\"/\");",
-                  "  while (encodedPayload.length % 4) encodedPayload += \"=\";",
-                  "  const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload)));",
-                  "  pm.test(\"Access token contém role ROLE_ADMIN\",()=>pm.expect(claims.role).to.eql(\"ROLE_ADMIN\"));",
-                  "  pm.collectionVariables.set(\"adminToken\",body.accessToken);",
-                  "  pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken);",
-                  "  const changedSignature = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
-                  "  pm.collectionVariables.set(\"invalidSignatureToken\",parts[0] + \".\" + parts[1] + \".\" + changedSignature);",
                   "  const jwtSecretBase64 = pm.variables.get(\"jwtSecretBase64\");",
-                  "  pm.test(\"jwtSecretBase64 is configured for generated-token tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"jwtSecretBase64 is configured for protected-route tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
                   "  if (jwtSecretBase64) {",
                   "    let encodedSecret = jwtSecretBase64.replace(/-/g,\"+\").replace(/_/g,\"/\");",
                   "    while (encodedSecret.length % 4) encodedSecret += \"=\";",
@@ -122,10 +115,17 @@
                   "    const base64UrlEncode = value => CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value)).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\");",
                   "    const header = base64UrlEncode(JSON.stringify({alg:\"HS256\",typ:\"JWT\"}));",
                   "    const now = Math.floor(Date.now() / 1000);",
-                  "    const createToken = (tokenType,issuedAt,expiresAt) => { const payload = base64UrlEncode(JSON.stringify({sub:pm.collectionVariables.get(\"adminUsername\"),tokenType,iat:issuedAt,exp:expiresAt})); const signingInput = header + \".\" + payload; const signature = CryptoJS.HmacSHA256(signingInput,jwtSecret).toString(CryptoJS.enc.Base64).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\"); return signingInput + \".\" + signature; };",
-                  "    pm.collectionVariables.set(\"expiredToken\",createToken(\"ACCESS\",now-600,now-300));",
-                  "    pm.collectionVariables.set(\"expiredRefreshToken\",createToken(\"REFRESH\",now-600,now-300));",
-                  "    pm.collectionVariables.set(\"validGeneratedToken\",createToken(\"ACCESS\",now,now+300));",
+                  "    const createToken = (username,tokenType,role,issuedAt,expiresAt) => { const payload = {sub:username,tokenType,iat:issuedAt,exp:expiresAt}; if (role) payload.role = role; const signingInput = header + \".\" + base64UrlEncode(JSON.stringify(payload)); const signature = CryptoJS.HmacSHA256(signingInput,jwtSecret).toString(CryptoJS.enc.Base64).replace(/=/g,\"\").replace(/\\+/g,\"-\").replace(/\\//g,\"_\"); return signingInput + \".\" + signature; };",
+                  "    const adminToken = createToken(pm.collectionVariables.get(\"adminUsername\"),\"ACCESS\",\"ROLE_ADMIN\",now,now+3600);",
+                  "    pm.collectionVariables.set(\"adminToken\",adminToken);",
+                  "    pm.collectionVariables.set(\"adminRefreshToken\",createToken(pm.collectionVariables.get(\"adminUsername\"),\"REFRESH\",null,now,now+2592000));",
+                  "    pm.collectionVariables.set(\"userToken\",createToken(pm.collectionVariables.get(\"userUsername\"),\"ACCESS\",\"ROLE_USER\",now,now+3600));",
+                  "    const parts = adminToken.split(\".\");",
+                  "    const changedSignature = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
+                  "    pm.collectionVariables.set(\"invalidSignatureToken\",parts[0] + \".\" + parts[1] + \".\" + changedSignature);",
+                  "    pm.collectionVariables.set(\"expiredToken\",createToken(pm.collectionVariables.get(\"adminUsername\"),\"ACCESS\",\"ROLE_ADMIN\",now-600,now-300));",
+                  "    pm.collectionVariables.set(\"expiredRefreshToken\",createToken(pm.collectionVariables.get(\"adminUsername\"),\"REFRESH\",null,now-600,now-300));",
+                  "    pm.collectionVariables.set(\"validGeneratedToken\",createToken(pm.collectionVariables.get(\"adminUsername\"),\"ACCESS\",\"ROLE_ADMIN\",now,now+300));",
                   "  }",
                   "}"
                 ]
@@ -159,7 +159,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Login usuário retorna 200\",()=>pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { const body = pm.response.json(); const CryptoJS = require(\"crypto-js\"); let encodedPayload = body.accessToken.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); while (encodedPayload.length % 4) encodedPayload += \"=\"; const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload))); pm.test(\"Resposta inclui access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\");}); pm.test(\"Access token contém role ROLE_USER\",()=>pm.expect(claims.role).to.eql(\"ROLE_USER\")); pm.collectionVariables.set(\"userToken\",body.accessToken); }"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test(\"Usuário precisa configurar MFA no primeiro acesso\",()=>pm.expect(body.stage).to.eql(\"MFA_SETUP_REQUIRED\"));",
+                  "  pm.test(\"Login usuário retorna desafio MFA\",()=>pm.expect(body.challengeToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"Login usuário retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);});",
+                  "}"
                 ]
               }
             }
@@ -261,7 +266,7 @@
           ]
         },
         {
-          "name": "Renova tokens usando refresh token",
+          "name": "Impede refresh antes da configuração do MFA",
           "request": {
             "method": "POST",
             "header": [
@@ -285,8 +290,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Refresh retorna 200\",()=>pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { const body = pm.response.json(); const CryptoJS = require(\"crypto-js\"); let encodedPayload = body.accessToken.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); while (encodedPayload.length % 4) encodedPayload += \"=\"; const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(encodedPayload))); pm.test(\"Refresh retorna access e refresh tokens\",()=>{pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(body.tokenType).to.eql(\"Bearer\");}); pm.test(\"Refresh preserva role ROLE_ADMIN\",()=>pm.expect(claims.role).to.eql(\"ROLE_ADMIN\")); pm.collectionVariables.set(\"adminToken\",body.accessToken); pm.collectionVariables.set(\"adminRefreshToken\",body.refreshToken); }"
+                  "pm.test(\"Refresh não é liberado antes de concluir MFA\",()=>pm.response.to.have.status(401));",
+                  "pm.test(\"Erro do refresh mantém o contrato da API\",()=>{const body=pm.response.json();pm.expect(body.status).to.eql(401);pm.expect(body.erro).to.eql(\"Unauthorized\");pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(body.dataHora)).not.to.be.NaN;});"
                 ]
               }
             }
@@ -937,7 +942,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Prescription is created\",()=>pm.response.to.have.status(201)); pm.test(\"Location header is returned\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(pm.response.json().id)); pm.test(\"Response includes linked patient, doctor and item\",()=>{const j=pm.response.json();pm.expect(j.paciente.id).to.eql(pm.collectionVariables.get(\"seededPatientId\"));pm.expect(j.medico.id).to.eql(pm.collectionVariables.get(\"seededDoctorId\"));pm.expect(j.itens).to.have.lengthOf(1);}); pm.collectionVariables.set(\"createdRecipeId\",pm.response.json().id); pm.collectionVariables.set(\"createdRecipeCode\",pm.response.json().codigoReceita);"
+                  "pm.test(\"Prescription is created\",()=>pm.response.to.have.status(201)); pm.test(\"Location header is returned\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(pm.response.json().id)); pm.test(\"Response includes linked patient, doctor and item\",()=>{const j=pm.response.json();pm.expect(j.paciente.id).to.eql(pm.collectionVariables.get(\"seededPatientId\"));pm.expect(j.medico.id).to.eql(pm.collectionVariables.get(\"seededDoctorId\"));pm.expect(j.itens).to.have.lengthOf(1);}); pm.collectionVariables.set(\"createdRecipeId\",pm.response.json().id); pm.collectionVariables.set(\"createdRecipeCode\",pm.response.json().codigoReceita); pm.collectionVariables.set(\"createdRecipeHash\",pm.response.json().hashConteudo);"
                 ]
               }
             }
@@ -1112,7 +1117,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"codigoReceita\":\"NEWMAN-HASH-DUP-{{$guid}}\",\"hashConteudo\":\"a3f8c9e2b14d7098f5c6a12e4b89d03c7f1a2e5b6c8d9e0f1a2b3c4d5e6f7a8b\",\"dataEmissao\":\"2026-01-01T10:00:00\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1}]}",
+              "raw": "{\"codigoReceita\":\"NEWMAN-HASH-DUP-{{$guid}}\",\"hashConteudo\":\"{{createdRecipeHash}}\",\"dataEmissao\":\"2026-01-01T10:00:00\",\"dataValidade\":\"2099-12-31\",\"pacienteId\":\"{{seededPatientId}}\",\"medicoId\":\"{{seededDoctorId}}\",\"unidadeGestoraId\":\"{{seededUnitId}}\",\"itens\":[{\"medicamentoId\":\"{{seededMedicationId}}\",\"dosagemPrescrita\":1,\"quantidade\":1}]}",
               "options": {
                 "raw": {
                   "language": "json"
