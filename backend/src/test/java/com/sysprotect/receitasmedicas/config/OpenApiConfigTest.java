@@ -16,6 +16,6 @@ class OpenApiConfigTest {
         assertThat(openAPI).isNotNull();
         assertThat(openAPI.getInfo().getTitle()).isEqualTo("SysProtect API - API Corporativa");
         assertThat(openAPI.getInfo().getVersion()).isEqualTo("1.0.0");
-        assertThat(openAPI.getInfo().getDescription()).isEqualTo("API para detecção de fraudes");
+        assertThat(openAPI.getInfo().getDescription()).isEqualTo("API para detecção de fraudes em receitas médicas.");
     }
 }
