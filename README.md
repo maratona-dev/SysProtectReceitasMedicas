@@ -1,5 +1,13 @@
 [![SysProtect CI/CD](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/maratona-dev/SysProtectReceitasMedicas/actions/workflows/docker-publish.yml)
 
+
+## Usuários padrão
+
+```
+admin / Admin@123  
+user / Admin@123
+```
+
 ---
 
 ## CI/CD – DevOpsSec | Resultado esperado
