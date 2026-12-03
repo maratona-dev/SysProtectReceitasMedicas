@@ -59,7 +59,8 @@ class TalaoAtivoServiceImplTest {
     @Test @DisplayName("Lista talões ativos com unidade e série")
     void findAllComFiltros() {
         // Arrange
-        doReturn(Page.empty()).when(repository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
         // Act
         Page<?> result = service.findAll(Pageable.unpaged(), UUID.randomUUID(), "A");
         // Assert
@@ -127,4 +128,79 @@ class TalaoAtivoServiceImplTest {
         unidade.setId(id); unidade.setCodigo("UG"); unidade.setNome("Unidade"); unidade.setAtivo(true);
         return unidade;
     }
+
+    @Test
+    @DisplayName("findAll ignora unidade e serie ausentes ou em branco")
+    void findAllSemFiltrosOuSerieEmBranco() {
+        // Arrange
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(repository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<?> semFiltros = service.findAll(Pageable.unpaged(), null, null);
+        Page<?> serieEmBranco = service.findAll(Pageable.unpaged(), null, "   ");
+
+        // Assert
+        assertThat(semFiltros).isEmpty();
+        assertThat(serieEmBranco).isEmpty();
+        verify(repository, times(2)).findBy(any(PredicateSpecification.class), any());
+    }
+
+    @Test
+    @DisplayName("Recusa cadastro sem autenticacao e com usuario anonimo")
+    void createSemAutenticacaoOuComUsuarioAnonimo() {
+        // Arrange
+        UUID unidadeId = UUID.randomUUID();
+        when(unidadeRepository.findById(unidadeId)).thenReturn(Optional.of(unidade(unidadeId)));
+        var request = new TalaoAtivoRequestDto(unidadeId, "A", 1, 10, null);
+
+        // Act & Assert
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> service.create(request)).isInstanceOf(RegraDeNegocioException.class);
+
+        var autenticacaoSemNome = mock(org.springframework.security.core.Authentication.class);
+        SecurityContextHolder.getContext().setAuthentication(autenticacaoSemNome);
+        assertThatThrownBy(() -> service.create(request)).isInstanceOf(RegraDeNegocioException.class);
+
+        autenticar("anonymousUser");
+        assertThatThrownBy(() -> service.create(request)).isInstanceOf(RegraDeNegocioException.class);
+        verifyNoInteractions(userRepository, repository);
+    }
+
+    @Test
+    @DisplayName("Retorna erro quando usuario autenticado nao existe")
+    void createUsuarioAutenticadoNaoEncontrado() {
+        // Arrange
+        autenticar("usuario-ausente");
+        UUID unidadeId = UUID.randomUUID();
+        when(unidadeRepository.findById(unidadeId)).thenReturn(Optional.of(unidade(unidadeId)));
+        when(userRepository.findByUsername("usuario-ausente")).thenReturn(Optional.empty());
+        var request = new TalaoAtivoRequestDto(unidadeId, "A", 1, 10, null);
+
+        // Act & Assert
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(com.sysprotect.receitasmedicas.exception.RegistroNaoEncontradoException.class);
+        verify(repository, never()).save(any(TalaoAtivo.class));
+    }
+
+    @Test
+    @DisplayName("Aceita faixa incompleta na camada de servico sem comparar numeros ausentes")
+    void createFaixaComNumeracaoNula() {
+        // Arrange
+        autenticar("ana");
+        UUID unidadeId = UUID.randomUUID();
+        when(unidadeRepository.findById(unidadeId)).thenReturn(Optional.of(unidade(unidadeId)));
+        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(new AppUser("ana", "hash", "Ana")));
+        when(repository.save(any(TalaoAtivo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        var inicialAusente = service.create(new TalaoAtivoRequestDto(unidadeId, "A", null, 10, null));
+        var finalAusente = service.create(new TalaoAtivoRequestDto(unidadeId, "B", 1, null, null));
+
+        // Assert
+        assertThat(inicialAusente).isNotNull();
+        assertThat(finalAusente).isNotNull();
+        verify(repository, times(2)).save(any(TalaoAtivo.class));
+    }
+
 }

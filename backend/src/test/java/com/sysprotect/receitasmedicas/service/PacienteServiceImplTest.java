@@ -3,6 +3,7 @@ package com.sysprotect.receitasmedicas.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,7 +65,8 @@ class PacienteServiceImplTest {
     void findAllComFiltros() {
         Pageable pageable = Pageable.unpaged();
         Page<Paciente> page = new PageImpl<>(java.util.List.of());
-        doReturn(page).when(pacienteRepository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(pacienteRepository).findBy(any(PredicateSpecification.class), any());
 
         Page<PacienteResponseDto> result = pacienteService.findAll(
                 pageable, "Joao", "12345678901", true);
@@ -78,7 +80,8 @@ class PacienteServiceImplTest {
     void findAllNomeEmBranco() {
         Pageable pageable = Pageable.unpaged();
         Page<Paciente> page = new PageImpl<>(java.util.List.of());
-        doReturn(page).when(pacienteRepository).findBy(any(PredicateSpecification.class), any());
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(pacienteRepository).findBy(any(PredicateSpecification.class), any());
 
         pacienteService.findAll(pageable, "   ", null, null);
 
@@ -231,4 +234,21 @@ class PacienteServiceImplTest {
                 RegistroNaoEncontradoException.class,
                 () -> pacienteService.delete(id));
     }
+
+    @Test
+    @DisplayName("findAll sem filtros opcionais avalia especificacao irrestrita")
+    void findAllFiltrosNulos() {
+        // Arrange
+        Pageable pageable = Pageable.unpaged();
+        doAnswer(PredicateSpecificationTestSupport.emptyPageAfterEvaluatingSpecification())
+                .when(pacienteRepository).findBy(any(PredicateSpecification.class), any());
+
+        // Act
+        Page<PacienteResponseDto> result = pacienteService.findAll(pageable, null, null, null);
+
+        // Assert
+        assertThat(result).isEmpty();
+        verify(pacienteRepository).findBy(any(PredicateSpecification.class), any());
+    }
+
 }
