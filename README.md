@@ -7,6 +7,16 @@ https://aistudio.google.com/docs/api-key
 
 ```
 
+# ATENÇÃO TEM QUE DEFINIR A VARIAVEL DE AMBIENTE COMO SECRETS
+```
+
+GOOGLE_API_KEY
+
+```
+
+# para passar no test
+set GOOGLE_API_KEY=teste
+
 # comandos uteis
 ```
 mvn verify
