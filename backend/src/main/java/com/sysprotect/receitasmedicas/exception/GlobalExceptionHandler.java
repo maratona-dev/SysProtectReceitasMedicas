@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.sysprotect.receitasmedicas.dto.response.ErroResponseDto;
 
@@ -222,6 +223,29 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
+                .body(erro);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErroResponseDto> tratarRotaNaoEncontrada(
+            NoResourceFoundException ex,
+            Locale locale) {
+
+        String mensagem = messageSource.getMessage(
+                "error.resource.notfound",
+                new Object[]{ex.getResourcePath()},
+                locale
+        );
+
+        ErroResponseDto erro = new ErroResponseDto(
+                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                mensagem,
+                Instant.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
                 .body(erro);
     }
 
