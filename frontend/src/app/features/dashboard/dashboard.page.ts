@@ -9,6 +9,7 @@ import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -27,6 +28,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         title="Dashboard"
         subtitle="Visão geral das receitas médicas"
       ></app-page-header>
+      <div *ngIf="isAdmin() && enumError()" class="alert alert-warning" role="status">{{ enumError() }}</div>
 
       <section *ngIf="!isAdmin()" class="user-home">
         <div class="user-home__copy">
@@ -311,6 +313,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 export class DashboardPageComponent {
   private readonly receitaService = inject(ReceitaService);
   private readonly fraudeService = inject(FraudeService);
+  private readonly enumCatalogService = inject(EnumCatalogService);
   readonly authService = inject(AuthService);
   readonly isAdmin = computed(() => this.authService.hasRole('ADMIN'));
 
@@ -321,6 +324,8 @@ export class DashboardPageComponent {
   readonly fraudesLoading = signal(false);
   readonly fraudesError = signal<{ message: string } | null>(null);
   readonly recentFraudes = signal<FraudeItem[]>([]);
+  readonly situationLabels = signal<Record<string, string>>({});
+  readonly enumError = signal('');
 
   readonly stats = computed(() => ({
     totalReceitas: this.recentReceitas().length,
@@ -333,6 +338,12 @@ export class DashboardPageComponent {
 
   constructor() {
     if (this.isAdmin()) {
+      this.enumCatalogService.listar().subscribe({
+        next: (catalog) => this.situationLabels.set(
+          Object.fromEntries(catalog.situacoesAnalise.map((item) => [item.codigo, item.descricao])),
+        ),
+        error: () => this.enumError.set('Não foi possível carregar as descrições das situações.'),
+      });
       this.loadReceitas();
       this.loadFraudes();
     }
@@ -373,14 +384,7 @@ export class DashboardPageComponent {
   }
 
   protected situationLabel(s: string): string {
-    const labels: Record<string, string> = {
-      NORMAL: 'Normal',
-      SUSPEITA: 'Suspeita',
-      FRAUDE_A_CONFIRMAR: 'Fraude a Confirmar',
-      FRAUDE_CONFIRMADA: 'Fraude Confirmada',
-      FALSO_POSITIVO: 'Falso Positivo',
-    };
-    return labels[s] || s;
+    return this.situationLabels()[s] ?? s;
   }
 
   protected badgeVariant(s: string): 'default' | 'success' | 'warning' | 'error' | 'info' {

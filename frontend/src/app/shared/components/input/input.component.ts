@@ -26,7 +26,7 @@ import { NG_VALUE_ACCESSOR, ControlValueAccessor } from '@angular/forms';
       <label *ngIf="label()" class="label">{{ label() }}</label>
       <input
         #inputEl
-        type="type()"
+        [type]="type()"
         class="input"
         [id]="id()"
         [placeholder]="placeholder()"

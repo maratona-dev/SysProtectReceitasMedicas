@@ -8,6 +8,7 @@ import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 
 @Component({
   selector: 'app-fraude-detail',
@@ -45,6 +46,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         [message]="error()?.message || 'Tente novamente.'"
         (retry)="load(fraudeId())"
       ></app-error-state>
+      <div *ngIf="enumError()" class="alert alert-warning" role="status">{{ enumError() }}</div>
 
       <app-page-header *ngIf="fraude() && !loading() && error() === null" title="Fraude" [subtitle]="fraude()!.descricaoTipoFraude">
         <div slot="actions">
@@ -64,7 +66,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           </div>
           <div class="fraude__field">
             <label class="fraude__label">Categoria</label>
-            <div class="fraude__value mono">{{ fraude()!.tipoFraude }}</div>
+            <div class="fraude__value">{{ categoryLabels()[fraude()!.tipoFraude] || fraude()!.tipoFraude }}</div>
           </div>
           <div class="fraude__field">
             <label class="fraude__label">Severidade</label>
@@ -173,13 +175,22 @@ export class FraudeDetailPageComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly fraudeService = inject(FraudeService);
+  private readonly enumCatalogService = inject(EnumCatalogService);
 
   readonly loading = signal(false);
   readonly error = signal<{ message: string } | null>(null);
   readonly fraude = signal<FraudeResponse | null>(null);
+  readonly categoryLabels = signal<Record<string, string>>({});
+  readonly enumError = signal('');
   private readonly fraudeId = signal<string>('');
 
   ngOnInit(): void {
+    this.enumCatalogService.listar().subscribe({
+      next: (catalog) => this.categoryLabels.set(
+        Object.fromEntries(catalog.categoriasFraude.map((item) => [item.codigo, item.descricao])),
+      ),
+      error: () => this.enumError.set('Não foi possível carregar as descrições das categorias de fraude.'),
+    });
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.fraudeId.set(id);

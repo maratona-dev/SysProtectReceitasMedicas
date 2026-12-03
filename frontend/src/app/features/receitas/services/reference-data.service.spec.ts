@@ -38,4 +38,17 @@ describe('ReferenceDataService', () => {
     expect(request.request.method).toBe('GET');
     request.flush([]);
   });
+
+  it('loads active units for administrative recipe creation', () => {
+    service.unidadesAtivas().subscribe((units) => {
+      expect(units).toEqual([{ id: 'unit-1', label: 'Unidade', detail: 'UG-1' }]);
+    });
+    const request = httpMock.expectOne((req) =>
+      req.url === `${base}/unidades-gestoras`
+      && req.params.get('page') === '0'
+      && req.params.get('size') === '100'
+      && req.params.get('ativo') === 'true');
+    expect(request.request.method).toBe('GET');
+    request.flush({ content: [{ id: 'unit-1', nome: 'Unidade', codigo: 'UG-1' }] });
+  });
 });

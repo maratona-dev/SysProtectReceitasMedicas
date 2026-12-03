@@ -11,7 +11,8 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
-import { FraudeResponse, CategoriaFraude } from './models/fraude.models';
+import { FraudeResponse } from './models/fraude.models';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 
 @Component({
   selector: 'app-fraudes-list',
@@ -33,6 +34,7 @@ import { FraudeResponse, CategoriaFraude } from './models/fraude.models';
       >
         <div slot="actions"></div>
       </app-page-header>
+      <div *ngIf="enumError()" class="alert alert-warning" role="status">{{ enumError() }}</div>
 
       <app-search-field
         [value]="searchTerm()"
@@ -102,6 +104,7 @@ import { FraudeResponse, CategoriaFraude } from './models/fraude.models';
 export class FraudesListPageComponent {
   private readonly fraudeService = inject(FraudeService);
   private readonly router = inject(Router);
+  private readonly enumCatalogService = inject(EnumCatalogService);
 
   readonly loading = signal(false);
   readonly listError = signal<{ message: string } | null>(null);
@@ -113,17 +116,30 @@ export class FraudesListPageComponent {
   readonly totalPages = signal(0);
   readonly sortKey = signal('dataDeteccao');
   readonly sortDir = signal<'asc' | 'desc'>('desc');
+  readonly categoryLabels = signal<Record<string, string>>({});
+  readonly enumError = signal('');
 
   readonly columns = computed(() => [
     { key: 'receitaId', label: 'Receita', width: 120 },
     { key: 'descricaoTipoFraude', label: 'Tipo de fraude' },
-    { key: 'tipoFraude', label: 'Categoria', width: 140 },
+    {
+      key: 'tipoFraude',
+      label: 'Categoria',
+      width: 140,
+      format: (value: unknown) => this.categoryLabels()[String(value)] ?? String(value ?? ''),
+    },
     { key: 'severidade', label: 'Severidade', width: 80 },
     { key: 'dataDeteccao', label: 'Detecção', width: 150 },
-    { key: 'resolvida', label: 'Resolvida', width: 90 },
+    { key: 'resolvida', label: 'Resolvida', width: 90, format: (value: unknown) => value === true ? 'Sim' : 'Não' },
   ]);
 
   constructor() {
+    this.enumCatalogService.listar().subscribe({
+      next: (catalog) => this.categoryLabels.set(
+        Object.fromEntries(catalog.categoriasFraude.map((item) => [item.codigo, item.descricao])),
+      ),
+      error: () => this.enumError.set('Não foi possível carregar as descrições das categorias de fraude.'),
+    });
     this.load();
   }
 
@@ -176,31 +192,4 @@ export class FraudesListPageComponent {
     this.router.navigate(['/fraudes', row.id]);
   }
 
-  protected formatCell(col: { key: string }, row: FraudeResponse): string {
-    const value = (row as unknown as Record<string, unknown>)[col.key];
-    if (col.key === 'tipoFraude') {
-      return categoriaLabel(String(value));
-    }
-    if (col.key === 'resolvida') {
-      return value === true ? 'Sim' : 'Não';
-    }
-    return value == null ? '' : String(value);
-  }
-}
-
-function categoriaLabel(c: string): string {
-  const labels: Record<CategoriaFraude, string> = {
-    MEDICO_INVALIDO: 'Médico Inválido',
-    CRM_INEXISTENTE: 'CRM Inexistente',
-    RECEITA_ADULTERADA: 'Receita Adulterada',
-    RECEITA_DUPLICADA: 'Receita Duplicada',
-    PACIENTE_INEXISTENTE: 'Paciente Inexistente',
-    MEDICAMENTO_INVALIDO: 'Medicamento Inválido',
-    DOSAGEM_INVALIDA: 'Dosagem Inválida',
-    RECEITA_VENCIDA: 'Receita Vencida',
-    ASSINATURA_INVALIDA: 'Assinatura Inválida',
-    RECEITA_FALSA: 'Receita Falsa',
-    TALAO_SUSPENSO: 'Talão Suspenso',
-  };
-  return labels[c as CategoriaFraude] || c;
 }

@@ -11,7 +11,8 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ErrorStateComponent } from '../../shared/components/error-state/error-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
-import { ReceitaResponse, SituacaoAnalise } from './models/receita.models';
+import { ReceitaResponse } from './models/receita.models';
+import { EnumCatalogService } from '../admin/enum-catalog.service';
 
 @Component({
   selector: 'app-receitas-list',
@@ -39,6 +40,7 @@ import { ReceitaResponse, SituacaoAnalise } from './models/receita.models';
           </button>
         </div>
       </app-page-header>
+      <div *ngIf="enumError()" class="alert alert-warning" role="status">{{ enumError() }}</div>
 
       <app-search-field
         [value]="searchTerm()"
@@ -116,6 +118,7 @@ import { ReceitaResponse, SituacaoAnalise } from './models/receita.models';
 export class ReceitasListPageComponent {
   private readonly receitaService = inject(ReceitaService);
   private readonly router = inject(Router);
+  private readonly enumCatalogService = inject(EnumCatalogService);
 
   readonly loading = signal(false);
   readonly listError = signal<{ message: string } | null>(null);
@@ -127,18 +130,31 @@ export class ReceitasListPageComponent {
   readonly totalPages = signal(0);
   readonly sortKey = signal('dataEmissao');
   readonly sortDir = signal<'asc' | 'desc'>('desc');
+  readonly situationLabels = signal<Record<string, string>>({});
+  readonly enumError = signal('');
 
   readonly columns = computed(() => [
     { key: 'codigoReceita', label: 'Código', width: 120 },
     { key: 'paciente.nome', label: 'Paciente' },
     { key: 'medico.nome', label: 'Médico' },
     { key: 'dataValidade', label: 'Validade', width: 110 },
-    { key: 'situacaoAnalise', label: 'Situação', width: 160 },
-    { key: 'assinaturaValida', label: 'Assinatura', width: 100 },
-    { key: 'validadeOk', label: 'Validade OK', width: 100 },
+    {
+      key: 'situacaoAnalise',
+      label: 'Situação',
+      width: 160,
+      format: (value: unknown) => this.situationLabels()[String(value)] ?? String(value ?? ''),
+    },
+    { key: 'assinaturaValida', label: 'Assinatura', width: 100, format: (value: unknown) => value === true ? 'Sim' : 'Não' },
+    { key: 'validadeOk', label: 'Validade OK', width: 100, format: (value: unknown) => value === true ? 'Sim' : 'Não' },
   ]);
 
   constructor() {
+    this.enumCatalogService.listar().subscribe({
+      next: (catalog) => this.situationLabels.set(
+        Object.fromEntries(catalog.situacoesAnalise.map((item) => [item.codigo, item.descricao])),
+      ),
+      error: () => this.enumError.set('Não foi possível carregar as descrições das situações.'),
+    });
     this.load();
   }
 
@@ -191,25 +207,4 @@ export class ReceitasListPageComponent {
     this.router.navigate(['/receitas', row.id]);
   }
 
-  protected formatCell(col: { key: string }, row: ReceitaResponse): string {
-    const value = (row as unknown as Record<string, unknown>)[col.key];
-    if (col.key === 'situacaoAnalise') {
-      return situationLabel(String(value));
-    }
-    if (col.key === 'assinaturaValida' || col.key === 'validadeOk') {
-      return value === true ? 'Sim' : 'Não';
-    }
-    return value == null ? '' : String(value);
-  }
-}
-
-function situationLabel(s: string): string {
-  const labels: Record<SituacaoAnalise, string> = {
-    NORMAL: 'Normal',
-    SUSPEITA: 'Suspeita',
-    FRAUDE_A_CONFIRMAR: 'Fraude a Confirmar',
-    FRAUDE_CONFIRMADA: 'Fraude Confirmada',
-    FALSO_POSITIVO: 'Falso Positivo',
-  };
-  return labels[s as SituacaoAnalise] || s;
 }

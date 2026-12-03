@@ -193,7 +193,6 @@ export class SidebarComponent {
     { label: 'Receitas', icon: '📋', url: '/receitas', role: 'ADMIN' },
     { label: 'Talões ativos', icon: '📗', url: '/taloes-ativos', role: 'ADMIN' },
     { label: 'Talões suspensos', icon: '📕', url: '/taloes-suspensos', role: 'ADMIN' },
-    { label: 'Análises', icon: '🔬', url: '/analises', role: 'ADMIN' },
     { label: 'Fraudes', icon: '⚠️', url: '/fraudes', role: 'ADMIN' },
     { label: 'Usuários', icon: '👥', url: '/usuarios', role: 'ADMIN' },
     { label: 'Condições de teste', icon: '⚙️', url: '/condicoes-teste', role: 'ADMIN' },

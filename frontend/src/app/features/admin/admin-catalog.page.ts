@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { EnumCatalog, EnumCatalogService, EnumOption } from './enum-catalog.service';
 import {
   CatalogAdminService,
   CatalogKey,
@@ -19,6 +20,7 @@ interface CatalogField {
   readFrom?: string;
   writeTo?: string;
   reference?: CatalogKey;
+  enumKey?: keyof EnumCatalog;
   options?: ReadonlyArray<{ value: string; label: string }>;
   defaultValue?: string;
 }
@@ -29,20 +31,6 @@ interface CatalogConfig {
   resource: CatalogKey;
   fields: CatalogField[];
 }
-
-const CATEGORY_OPTIONS = [
-  ['MEDICO_INVALIDO', 'Médico inválido'],
-  ['CRM_INEXISTENTE', 'CRM inexistente'],
-  ['RECEITA_ADULTERADA', 'Receita adulterada'],
-  ['RECEITA_DUPLICADA', 'Receita duplicada'],
-  ['PACIENTE_INEXISTENTE', 'Paciente inexistente'],
-  ['MEDICAMENTO_INVALIDO', 'Medicamento inválido'],
-  ['DOSAGEM_INVALIDA', 'Dosagem inválida'],
-  ['RECEITA_VENCIDA', 'Receita vencida'],
-  ['ASSINATURA_INVALIDA', 'Assinatura inválida'],
-  ['RECEITA_FALSA', 'Receita falsa'],
-  ['TALAO_SUSPENSO', 'Talão suspenso'],
-] as const;
 
 const CONFIGS: Record<CatalogKey, CatalogConfig> = {
   pacientes: {
@@ -103,7 +91,7 @@ const CONFIGS: Record<CatalogKey, CatalogConfig> = {
         label: 'Categoria',
         kind: 'text',
         required: true,
-        options: CATEGORY_OPTIONS.map(([value, label]) => ({ value, label })),
+        enumKey: 'categoriasFraude',
       },
       { key: 'descricao', label: 'Descrição', kind: 'textarea', required: true },
       { key: 'severidade', label: 'Severidade (1 a 5)', kind: 'number', required: true, defaultValue: '1' },
@@ -214,7 +202,7 @@ const CONFIGS: Record<CatalogKey, CatalogConfig> = {
               @for (field of config.fields; track field.key) {
                 <div class="col-12 col-md-6">
                   <label class="form-label" [for]="field.key">{{ field.label }}</label>
-                  @if (field.kind === 'boolean' || field.options || field.reference) {
+                  @if (field.kind === 'boolean' || field.options || field.enumKey || field.reference) {
                     <select class="form-select" [id]="field.key" [name]="field.key"
                       [ngModel]="draft()[field.key] ?? ''"
                       (ngModelChange)="setField(field.key, $event)"
@@ -253,6 +241,7 @@ const CONFIGS: Record<CatalogKey, CatalogConfig> = {
 export class AdminCatalogPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(CatalogAdminService);
+  private readonly enumCatalogService = inject(EnumCatalogService);
 
   protected readonly config = this.readConfig();
   protected readonly rows = signal<CatalogRow[]>([]);
@@ -263,15 +252,19 @@ export class AdminCatalogPageComponent implements OnInit {
   protected readonly editingId = signal<string | null>(null);
   protected readonly draft = signal<Record<string, string>>({});
   private readonly references = signal<Partial<Record<CatalogKey, CatalogRow[]>>>({});
+  private readonly enumOptions = signal<Partial<EnumCatalog>>({});
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadRows(), this.loadReferences()]);
+    await Promise.all([this.loadRows(), this.loadReferences(), this.loadEnums()]);
   }
 
   protected displayValue(row: CatalogRow, field: CatalogField): string {
     const raw = this.readPath(row, field.readFrom ?? field.key);
     if (field.kind === 'boolean') return raw === true ? 'Sim' : raw === false ? 'Não' : '';
     if (field.options) return field.options.find((option) => option.value === String(raw))?.label ?? String(raw ?? '');
+    if (field.enumKey) {
+      return this.enumChoice(field.enumKey, String(raw ?? ''))?.descricao ?? String(raw ?? '');
+    }
     if (field.reference && raw != null) {
       const option = (this.references()[field.reference] ?? []).find((item) => item.id === String(raw));
       return option ? this.referenceLabel(option) : String(raw);
@@ -284,6 +277,12 @@ export class AdminCatalogPageComponent implements OnInit {
       return [{ value: 'true', label: 'Sim' }, { value: 'false', label: 'Não' }];
     }
     if (field.options) return [...field.options];
+    if (field.enumKey) {
+      return (this.enumOptions()[field.enumKey] ?? []).map((option) => ({
+        value: option.codigo,
+        label: option.descricao,
+      }));
+    }
     if (field.reference) {
       return (this.references()[field.reference] ?? []).map((item) => ({
         value: item.id,
@@ -388,6 +387,20 @@ export class AdminCatalogPageComponent implements OnInit {
         this.error.set(readError(error, 'Não foi possível carregar as opções de referência.'));
       }
     }
+  }
+
+  private async loadEnums(): Promise<void> {
+    const enumKeys = this.config.fields.flatMap((field) => field.enumKey ? [field.enumKey] : []);
+    if (enumKeys.length === 0) return;
+    try {
+      this.enumOptions.set(await firstValueFrom(this.enumCatalogService.listar()));
+    } catch (error: unknown) {
+      this.error.set(readError(error, 'Não foi possível carregar as descrições das opções.'));
+    }
+  }
+
+  private enumChoice(key: keyof EnumCatalog, code: string): EnumOption | undefined {
+    return (this.enumOptions()[key] ?? []).find((option) => option.codigo === code);
   }
 
   private readConfig(): CatalogConfig {
