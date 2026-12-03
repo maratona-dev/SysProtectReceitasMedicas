@@ -1,0 +1,159 @@
+@echo off
+setlocal EnableExtensions
+
+pushd "%~dp0" || exit /b 1
+
+REM ============================================================
+REM SysProtect - Newman Installation and Test Execution
+REM ============================================================
+
+REM Load central configuration
+call "%~dp0config.bat"
+
+REM Default configuration
+if not defined POSTMAN_COLLECTION set "POSTMAN_COLLECTION=SysProtect.postman_collection.json"
+if not defined POSTMAN_BASE_URL set "POSTMAN_BASE_URL=http://localhost:8080"
+
+REM Use a unique log file so an open previous report cannot block this run.
+if not defined LOG_FILE set "LOG_FILE=%~dp0newman_execucao_%RANDOM%.log"
+
+echo.
+echo ============================================================
+echo   SysProtect - Newman Installation and Tests
+echo ============================================================
+echo.
+
+REM ------------------------------------------------------------
+REM 1. Check Node.js
+REM ------------------------------------------------------------
+
+echo [1/5] Checking Node.js installation...
+
+node -v >nul 2>&1
+
+if errorlevel 1 (
+    echo [ERROR] Node.js was not found.
+    echo Please install Node.js: https://nodejs.org/
+    goto error
+)
+
+echo [OK] Node.js detected.
+node -v
+
+echo.
+
+REM ------------------------------------------------------------
+REM 2. Check npm
+REM ------------------------------------------------------------
+
+echo [2/5] Checking npm installation...
+
+call npm -v >nul 2>&1
+
+if errorlevel 1 (
+    echo [ERROR] npm was not found.
+    goto error
+)
+
+echo [OK] npm detected.
+call npm -v
+
+echo.
+
+REM ------------------------------------------------------------
+REM 3. Check Newman
+REM ------------------------------------------------------------
+
+echo [3/5] Checking Newman installation...
+
+call newman --version >nul 2>&1
+
+if errorlevel 1 (
+    echo Newman not found. Installing globally...
+
+    call npm install -g newman
+
+    if errorlevel 1 (
+        echo [ERROR] Newman installation failed.
+        goto error
+    )
+) else (
+    echo [OK] Newman is already installed.
+)
+
+echo.
+
+REM ------------------------------------------------------------
+REM 4. Validate Newman installation
+REM ------------------------------------------------------------
+
+echo [4/5] Validating Newman installation...
+
+call newman --version
+
+if errorlevel 1 (
+    echo [ERROR] Newman validation failed.
+    goto error
+)
+
+echo [OK] Newman is ready.
+echo.
+
+REM ------------------------------------------------------------
+REM 5. Execute Postman collection
+REM ------------------------------------------------------------
+
+echo [5/5] Executing SysProtect Postman collection...
+echo.
+
+if not exist "%~dp0%POSTMAN_COLLECTION%" (
+    echo [ERROR] Collection not found: %POSTMAN_COLLECTION%
+    goto error
+)
+
+echo Log file: %LOG_FILE%
+echo.
+
+set "NEWMAN_EXIT_CODE=1"
+call newman run "%~dp0%POSTMAN_COLLECTION%" --env-var "baseUrl=%POSTMAN_BASE_URL%" > "%LOG_FILE%" 2>&1
+
+if not exist "%LOG_FILE%" (
+    echo [ERROR] Newman could not create its log file.
+    goto error
+)
+
+set "NEWMAN_EXIT_CODE=%ERRORLEVEL%"
+
+REM Display complete execution log
+type "%LOG_FILE%"
+
+if not "%NEWMAN_EXIT_CODE%"=="0" (
+    echo.
+    echo [ERROR] Postman tests failed!
+    echo Log saved: %LOG_FILE%
+    goto error
+)
+
+echo.
+echo ============================================================
+echo   SUCCESS: All Postman tests passed!
+echo   Log saved: %LOG_FILE%
+echo ============================================================
+echo.
+
+popd
+endlocal
+pause
+exit /b 0
+
+:error
+echo.
+echo ============================================================
+echo   ERROR: Installation or test execution failed!
+echo ============================================================
+echo.
+
+popd
+endlocal
+pause
+exit /b 1
