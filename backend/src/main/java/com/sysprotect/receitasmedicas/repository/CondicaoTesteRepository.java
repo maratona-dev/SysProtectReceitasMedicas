@@ -1,8 +1,10 @@
 package com.sysprotect.receitasmedicas.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -15,4 +17,9 @@ public interface CondicaoTesteRepository
     List<CondicaoTeste> findByAtivaTrue();
 
     List<CondicaoTeste> findByTipoFraudeId(UUID tipoFraudeId);
+
+    boolean existsByTipoFraudeId(UUID tipoFraudeId);
+
+    @EntityGraph(attributePaths = {"tipoFraude"})
+    Optional<CondicaoTeste> findComTipoFraudeById(UUID id);
 }

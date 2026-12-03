@@ -1,7 +1,9 @@
 package com.sysprotect.receitasmedicas.security;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import javax.crypto.SecretKey;
@@ -41,16 +43,25 @@ public class JwtTokenProvider {
     // ==================================================
 
     public String createToken(String username, String role) {
+        return createToken(username, role != null ? List.of(role) : List.of());
+    }
 
+    public String createToken(String username, Collection<String> roles) {
         Date now = new Date();
 
         Date expiry = new Date(
             now.getTime() + jwtProperties.getExpirationMs()
         );
 
+        String rolePrincipal = roles.stream().findFirst().orElse("");
+
         return Jwts.builder()
             .subject(username)
-            .claims(Map.of("role", role))
+            .claims(Map.of(
+                "role", rolePrincipal,
+                "roles", roles,
+                "type", "access"
+            ))
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey, Jwts.SIG.HS256)
@@ -71,10 +82,23 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
             .subject(username)
+            .claims(Map.of("type", "refresh"))
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey, Jwts.SIG.HS256)
             .compact();
+    }
+
+    public boolean isRefreshToken(String token) {
+        if (!validateToken(token)) {
+            return false;
+        }
+        Claims claims = Jwts.parser()
+            .verifyWith(secretKey)
+            .build()
+            .parseSignedClaims(token)
+            .getPayload();
+        return "refresh".equals(claims.get("type", String.class));
     }
 
     // ==================================================
