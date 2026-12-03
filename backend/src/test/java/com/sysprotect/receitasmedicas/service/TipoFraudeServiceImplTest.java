@@ -27,8 +27,11 @@ import com.sysprotect.receitasmedicas.dto.request.TipoFraudeRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.TipoFraudeResponseDto;
 import com.sysprotect.receitasmedicas.enums.CategoriaFraude;
 import com.sysprotect.receitasmedicas.exception.RegistroNaoEncontradoException;
+import com.sysprotect.receitasmedicas.exception.RegraDeNegocioException;
 import com.sysprotect.receitasmedicas.mapper.TipoFraudeMapper;
 import com.sysprotect.receitasmedicas.model.TipoFraude;
+import com.sysprotect.receitasmedicas.repository.CondicaoTesteRepository;
+import com.sysprotect.receitasmedicas.repository.FraudeRepository;
 import com.sysprotect.receitasmedicas.repository.TipoFraudeRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +44,12 @@ class TipoFraudeServiceImplTest {
 
     @Mock
     private TipoFraudeMapper tipoFraudeMapper;
+
+    @Mock
+    private FraudeRepository fraudeRepository;
+
+    @Mock
+    private CondicaoTesteRepository condicaoTesteRepository;
 
     @InjectMocks
     private TipoFraudeServiceImpl tipoFraudeService;
@@ -121,6 +130,7 @@ class TipoFraudeServiceImplTest {
         TipoFraudeResponseDto response = new TipoFraudeResponseDto(
                 saved.getId(), null, "desc", 1);
 
+        when(tipoFraudeRepository.existsByCodigo(CategoriaFraude.MEDICO_INVALIDO)).thenReturn(false);
         when(tipoFraudeMapper.toModel(dto)).thenReturn(tipoFraude);
         when(tipoFraudeRepository.save(tipoFraude)).thenReturn(saved);
         when(tipoFraudeMapper.toResponse(saved)).thenReturn(response);
@@ -129,6 +139,21 @@ class TipoFraudeServiceImplTest {
 
         assertThat(result).isEqualTo(response);
         verify(tipoFraudeRepository).save(tipoFraude);
+    }
+
+    @Test
+    @DisplayName("create com codigo duplicado lanca excecao")
+    void createCodigoDuplicado() {
+        TipoFraudeRequestDto dto = new TipoFraudeRequestDto(
+                CategoriaFraude.MEDICO_INVALIDO, "desc", 1);
+
+        when(tipoFraudeRepository.existsByCodigo(CategoriaFraude.MEDICO_INVALIDO)).thenReturn(true);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                RegraDeNegocioException.class,
+                () -> tipoFraudeService.create(dto));
+
+        verify(tipoFraudeRepository, never()).save(any());
     }
 
     @Test
@@ -142,6 +167,7 @@ class TipoFraudeServiceImplTest {
         TipoFraudeResponseDto response = new TipoFraudeResponseDto(id, null, "desc atualizada", 2);
 
         when(tipoFraudeRepository.findById(id)).thenReturn(java.util.Optional.of(tipoFraude));
+        when(tipoFraudeRepository.existsByCodigoAndIdNot(CategoriaFraude.MEDICO_INVALIDO, id)).thenReturn(false);
         when(tipoFraudeRepository.save(tipoFraude)).thenReturn(updated);
         when(tipoFraudeMapper.toResponse(updated)).thenReturn(response);
 
@@ -150,6 +176,24 @@ class TipoFraudeServiceImplTest {
         assertThat(result).isEqualTo(response);
         verify(tipoFraudeMapper).updateModel(dto, tipoFraude);
         verify(tipoFraudeRepository).save(tipoFraude);
+    }
+
+    @Test
+    @DisplayName("update com codigo duplicado lanca excecao")
+    void updateCodigoDuplicado() {
+        UUID id = UUID.randomUUID();
+        TipoFraudeRequestDto dto = new TipoFraudeRequestDto(
+                CategoriaFraude.MEDICO_INVALIDO, "desc atualizada", 2);
+        TipoFraude tipoFraude = new TipoFraude(id, null, "desc", 1);
+
+        when(tipoFraudeRepository.findById(id)).thenReturn(java.util.Optional.of(tipoFraude));
+        when(tipoFraudeRepository.existsByCodigoAndIdNot(CategoriaFraude.MEDICO_INVALIDO, id)).thenReturn(true);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                RegraDeNegocioException.class,
+                () -> tipoFraudeService.update(id, dto));
+
+        verify(tipoFraudeRepository, never()).save(any());
     }
 
     @Test
@@ -173,10 +217,28 @@ class TipoFraudeServiceImplTest {
         TipoFraude tipoFraude = new TipoFraude(id, null, "desc", 1);
 
         when(tipoFraudeRepository.findById(id)).thenReturn(java.util.Optional.of(tipoFraude));
+        when(fraudeRepository.existsByTipoFraudeId(id)).thenReturn(false);
+        when(condicaoTesteRepository.existsByTipoFraudeId(id)).thenReturn(false);
 
         tipoFraudeService.delete(id);
 
         verify(tipoFraudeRepository).delete(tipoFraude);
+    }
+
+    @Test
+    @DisplayName("delete em uso lanca excecao")
+    void deleteEmUso() {
+        UUID id = UUID.randomUUID();
+        TipoFraude tipoFraude = new TipoFraude(id, null, "desc", 1);
+
+        when(tipoFraudeRepository.findById(id)).thenReturn(java.util.Optional.of(tipoFraude));
+        when(fraudeRepository.existsByTipoFraudeId(id)).thenReturn(true);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                RegraDeNegocioException.class,
+                () -> tipoFraudeService.delete(id));
+
+        verify(tipoFraudeRepository, never()).delete(any(TipoFraude.class));
     }
 
     @Test

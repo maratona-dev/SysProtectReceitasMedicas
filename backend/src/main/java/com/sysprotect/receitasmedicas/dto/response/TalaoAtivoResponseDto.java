@@ -17,9 +17,9 @@ public record TalaoAtivoResponseDto(
 
         String observacao,
 
-        AppUserResponseDto usuarioCadastro,
+        UsuarioResumoResponseDto usuarioCadastro,
 
-        AppUserResponseDto usuarioAlteracao,
+        UsuarioResumoResponseDto usuarioAlteracao,
 
         LocalDateTime dataCriacao,
 

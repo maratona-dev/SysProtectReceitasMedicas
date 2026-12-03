@@ -15,6 +15,7 @@ import com.sysprotect.receitasmedicas.model.Receita;
     uses = {
         PacienteMapper.class,
         MedicoMapper.class,
+        UnidadeGestoraMapper.class,
         ReceitaItemMapper.class,
         FraudeMapper.class
     },
