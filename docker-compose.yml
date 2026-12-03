@@ -1,6 +1,8 @@
+name: sysprotect
+
 services:
   postgres:
-    image: postgres:17-alpine
+    image: ${DOCKERHUB_USERNAME}/sysprotect-postgres:${POSTGRES_IMAGE_TAG}
     container_name: sysprotect-postgres
     restart: unless-stopped
     environment:
@@ -20,13 +22,15 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - sysprotect-network
 
   rabbitmq:
+    image: ${DOCKERHUB_USERNAME}/sysprotect-rabbitmq:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
+    container_name: sysprotect-rabbitmq
     build:
       context: ./docker/rabbitmq
       dockerfile: Dockerfile
-    image: sysprotect-rabbitmq:latest
-    container_name: sysprotect-rabbitmq
     hostname: rabbitmq
     restart: unless-stopped
     environment:
@@ -48,6 +52,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - sysprotect-network
 
   backend:
     image: ${DOCKERHUB_USERNAME}/sysprotect-backend:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
@@ -57,6 +63,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
@@ -65,6 +72,8 @@ services:
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-2592000000}
       TZ: America/Sao_Paulo
     ports:
       - "8080:8080"
@@ -73,6 +82,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    networks:
+      - sysprotect-network
 
   frontend:
     image: ${DOCKERHUB_USERNAME}/sysprotect-frontend:${DOCKER_IMAGE_TAG}-${DOCKER_IMAGE_ENV}
@@ -85,6 +96,13 @@ services:
       - "4200:80"
     depends_on:
       - backend
+    networks:
+      - sysprotect-network
+
+networks:
+  sysprotect-network:
+    name: sysprotect-network
+    driver: bridge
 
 volumes:
   postgres_data:

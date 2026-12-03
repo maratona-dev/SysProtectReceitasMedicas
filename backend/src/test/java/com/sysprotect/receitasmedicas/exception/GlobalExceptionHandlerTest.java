@@ -28,6 +28,7 @@ import org.springframework.core.MethodParameter;
 import com.sysprotect.receitasmedicas.dto.response.ErroResponseDto;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do GlobalExceptionHandler")
 class GlobalExceptionHandlerTest {
 
     @Mock
