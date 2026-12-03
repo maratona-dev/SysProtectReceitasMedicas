@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -229,6 +230,29 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErroResponseDto> tratarCredenciaisInvalidas(
             BadCredentialsException ex,
+            Locale locale) {
+
+        String mensagem = messageSource.getMessage(
+                "error.invalid.credentials",
+                null,
+                locale
+        );
+
+        ErroResponseDto erro = new ErroResponseDto(
+                HttpStatus.UNAUTHORIZED.value(),
+                HttpStatus.UNAUTHORIZED.getReasonPhrase(),
+                mensagem,
+                Instant.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(erro);
+    }
+
+    @ExceptionHandler(UsernameNotFoundException.class)
+    public ResponseEntity<ErroResponseDto> tratarUsuarioNaoEncontrado(
+            UsernameNotFoundException ex,
             Locale locale) {
 
         String mensagem = messageSource.getMessage(
