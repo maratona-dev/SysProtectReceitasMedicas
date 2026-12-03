@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 import com.sysprotect.receitasmedicas.config.JwtProperties;
 import com.sysprotect.receitasmedicas.dto.request.LoginRequestDTO;
@@ -78,15 +80,16 @@ public class AuthController {
             HttpServletResponse response,
             HttpServletRequest servletRequest) {
 
-        // Lê o corpo bruto da requisição, ignorando o @RequestBody do Spring
-        // que estava corrompendo o JSON no Spring Boot 4.1.2.
+        // Lê o corpo bruto da requisição via InputStream para evitar corrupção
+        // do JSON que ocorria com BufferedReader.readLine() + append sem separador.
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = servletRequest.getReader()) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line);
+        try (InputStream inputStream = servletRequest.getInputStream()) {
+            byte[] buffer = new byte[8192];
+            int bytesRead;
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                sb.append(new String(buffer, 0, bytesRead, StandardCharsets.UTF_8));
             }
-        } catch (Exception e) {
+        } catch (IOException e) {
             throw new RuntimeException("Erro ao ler corpo da requisição: " + e.getMessage(), e);
         }
         String rawBody = sb.toString();
