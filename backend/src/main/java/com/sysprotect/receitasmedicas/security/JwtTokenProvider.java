@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.Map;
 
 import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Component;
 
@@ -16,7 +17,6 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
-import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletRequest;
 
 @Component
@@ -31,8 +31,9 @@ public class JwtTokenProvider {
 
         String secret = jwtProperties.getSecret();
 
-        this.secretKey = Keys.hmacShaKeyFor(
-            secret.getBytes(StandardCharsets.UTF_8)
+        this.secretKey = new SecretKeySpec(
+            secret.getBytes(StandardCharsets.UTF_8),
+            "HmacSHA256"
         );
     }
 

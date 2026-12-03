@@ -42,7 +42,7 @@ public class AuthServiceImpl implements AuthService {
         AppUser user = appUserRepository
                 .findByUsername(request.username())
                 .orElseThrow(() ->
-                        new RegistroNaoEncontradoException("usuario.nao.encontrado", request.username()));
+                        new RegistroNaoEncontradoException("usuario.notfound", request.username()));
 
         if (!user.isEnabled()) {
             throw new DisabledException("Usuário desativado");
