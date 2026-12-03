@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Locale;
@@ -27,6 +28,8 @@ import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.MethodParameter;
 import org.springframework.context.MessageSourceResolvable;
 
@@ -208,5 +211,27 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().status()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+    }
+
+    @Test
+    @DisplayName("tratarRotaNaoEncontrada retorna 404")
+    void tratarRotaNaoEncontrada() {
+        // Arrange
+        NoResourceFoundException exception = new NoResourceFoundException(
+                HttpMethod.GET, "/api/inexistente", "api/inexistente");
+        when(messageSource.getMessage(eq("error.resource.notfound"), any(Object[].class), eq(Locale.ROOT)))
+                .thenReturn("Recurso nao encontrado: api/inexistente.");
+
+        // Act
+        ResponseEntity<ErroResponseDto> response = exceptionHandler
+                .tratarRotaNaoEncontrada(exception, Locale.ROOT);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(HttpStatus.NOT_FOUND.value());
+        assertThat(response.getBody().erro()).isEqualTo(HttpStatus.NOT_FOUND.getReasonPhrase());
+        assertThat(response.getBody().mensagem()).contains("api/inexistente");
+        verify(messageSource).getMessage(eq("error.resource.notfound"), any(Object[].class), eq(Locale.ROOT));
     }
 }
