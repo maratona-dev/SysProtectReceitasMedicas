@@ -1,4 +1,5 @@
-FROM eclipse-temurin:25-jre
+
+FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
@@ -14,6 +15,4 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY target/*.jar app.jar
-
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["tesseract"]
