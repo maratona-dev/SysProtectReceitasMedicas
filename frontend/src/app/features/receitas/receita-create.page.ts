@@ -309,10 +309,18 @@ export class ReceitaCreatePageComponent {
     this.submitting.set(true);
     const raw = this.form().getRawValue() as ReceitaRequest & { itens: ReceitaItemRequest[] };
 
+    // O input datetime-local retorna "YYYY-MM-DDTHH:MM" (sem segundos).
+    // O backend (LocalDateTime via Jackson) espera ISO-8601 com segundos.
+    const dataEmissao = raw.dataEmissao
+      ? raw.dataEmissao.includes('T') && !raw.dataEmissao.endsWith(':00')
+        ? raw.dataEmissao + ':00'
+        : raw.dataEmissao
+      : '';
+
     const request: ReceitaRequest = {
       codigoReceita: raw.codigoReceita,
       hashConteudo: raw.hashConteudo,
-      dataEmissao: raw.dataEmissao,
+      dataEmissao,
       dataValidade: raw.dataValidade,
       assinaturaDigital: raw.assinaturaDigital || undefined,
       pacienteId: raw.pacienteId,

@@ -190,17 +190,6 @@ export class ReceitasListPageComponent {
   verReceita(row: ReceitaResponse): void {
     this.router.navigate(['/receitas', row.id]);
   }
-
-  protected formatCell(col: { key: string }, row: ReceitaResponse): string {
-    const value = (row as unknown as Record<string, unknown>)[col.key];
-    if (col.key === 'situacaoAnalise') {
-      return situationLabel(String(value));
-    }
-    if (col.key === 'assinaturaValida' || col.key === 'validadeOk') {
-      return value === true ? 'Sim' : 'Não';
-    }
-    return value == null ? '' : String(value);
-  }
 }
 
 function situationLabel(s: string): string {

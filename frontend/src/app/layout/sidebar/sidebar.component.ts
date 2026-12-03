@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { SidebarService } from './sidebar.service';
 
 export interface SidebarItem {
   label: string;
@@ -67,7 +68,7 @@ export interface SidebarItem {
         z-index: var(--sidebar-z, 40);
         display: flex;
         flex-direction: column;
-        transition: var(--transition, $transition);
+        transition: var(--transition, all 0.2s ease);
       }
       .app-sidebar.sidebar--collapsed {
         width: var(--sidebar-collapsed-width, 72px);
@@ -179,8 +180,9 @@ export interface SidebarItem {
 export class SidebarComponent {
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly sidebarService = inject(SidebarService);
 
-  readonly collapsed = signal(false);
+  readonly collapsed = this.sidebarService.collapsed$;
 
   readonly items: SidebarItem[] = [
     { label: 'Dashboard', icon: '📊', url: '/dashboard' },
@@ -203,7 +205,7 @@ export class SidebarComponent {
   }
 
   toggle(): void {
-    this.collapsed.update((c: boolean) => !c);
+    this.sidebarService.toggle();
   }
 
   logout(): void {

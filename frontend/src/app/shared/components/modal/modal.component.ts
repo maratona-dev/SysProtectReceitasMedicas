@@ -1,8 +1,9 @@
 import { Component, input, output } from '@angular/core';
+import { ButtonComponent } from '../button/button.component';
 
 @Component({
   selector: 'app-modal',
-  imports: [],
+  imports: [ButtonComponent],
   template: `
     @if (open()) {
       <div class="modal__backdrop" (click)="close.emit()" aria-hidden="true"></div>

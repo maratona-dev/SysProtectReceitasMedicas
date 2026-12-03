@@ -91,7 +91,13 @@ export class DataTableComponent<T = unknown> {
   protected trackByRow = (_index: number, row: T) => row as unknown;
 
   protected getValue(row: T, key: string): unknown {
-    return (row as unknown as Record<string, unknown>)[key];
+    return key.split('.').reduce(
+      (obj: unknown, k: string) =>
+        obj != null && typeof obj === 'object'
+          ? (obj as Record<string, unknown>)[k]
+          : undefined,
+      row as unknown as Record<string, unknown>,
+    );
   }
 
   protected formatCell(value: unknown): string {

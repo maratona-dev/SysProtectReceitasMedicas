@@ -125,6 +125,8 @@ O backend expõe a API em `http://localhost:8080/api/v1` e permite CORS de `http
 
 ## Limitações conhecidas (conforme backend)
 
-O backend **não implementa** os controllers HTTP para: login (`/api/v1/auth/login`), pacientes, médicos, medicamentos, usuários, tipo de fraude, unidades gestoras e auditoria. Estas funcionalidades possuem estrutura de frontend (rota + componente + service aguardando), mas **não estão integradas a endpoint real** — nenhum dado fictício é apresentado como real.
+O backend **não implementa** os controllers HTTP para: pacientes, médicos, medicamentos, usuários, tipo de fraude, unidades gestoras e auditoria. Estas funcionalidades possuem estrutura de frontend (rota + componente + service aguardando), mas **não estão integradas a endpoint real** — nenhum dado fictício é apresentado como real.
 
-Os únicos endpoints integrados atualmente: receitas, fraudes, cenários de teste, condições de teste, talões ativos, talões suspensos e processamento IA.
+O endpoint de autenticação `POST /api/v1/auth/login` **está implementado** no backend (`AuthController`).
+
+Os únicos endpoints integrados atualmente: receitas, fraudes, autenticação (login), cenários de teste, condições de teste, talões ativos, talões suspensos e processamento IA.

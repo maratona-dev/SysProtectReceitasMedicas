@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, computed } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -238,9 +238,7 @@ export class LoginPageComponent {
     return this.authService.status() === 'authenticating';
   }
 
-  protected formValid(): boolean {
-    return Boolean(this.username && this.password);
-  }
+  protected formValid = computed(() => Boolean(this.username && this.password));
 
   async onSubmit(): Promise<void> {
     this.error.set('');

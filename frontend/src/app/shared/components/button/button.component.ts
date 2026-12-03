@@ -9,7 +9,7 @@ export type ButtonSize = 'sm' | 'base' | 'lg';
   imports: [CommonModule],
   template: `
     <button
-      type="type()"
+      [type]="type()"
       [class]="btnClass()"
       [class.btn--block]="block()"
       [disabled]="disabled()"

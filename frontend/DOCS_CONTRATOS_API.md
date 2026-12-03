@@ -19,7 +19,7 @@ Fonte de verdade: controllers, DTOs, enums e `GlobalExceptionHandler` do backend
 | IDs | UUID |
 | Datas | ISO-8601 (`LocalDateTime`, `LocalDate`), fuso `America/Sao_Paulo` |
 | Números decimais | `BigDecimal` (dosagem, etc.) |
-| Paginação | Spring `Page<>` + `Pageable` (page, size, sort). Default size 20. |
+| Paginação | Spring `Page<>` + `Pageable` (page, size, sort). Default size 20. **Índice 0-based** (padrão Spring: page=0 é a primeira página). |
 | Erros | `ErroResponseDto { status, erro, mensagem, dataHora }` |
 
 ## Formato de erro (todos os endpoints)
@@ -133,7 +133,7 @@ O SecurityConfig permite essas rotas, mas **não existem controllers HTTP**:
 
 | Domínio | Endpoint esperado | Status | Observação |
 |---------|------------------|--------|------------|
-| Autenticação | `POST /api/v1/auth/login` | ❌ Ausente | SecurityConfig permite `/api/v1/auth/**` mas não há `AuthController`. O frontend preparou `AuthService.login` mas não há endpoint real. |
+| Autenticação | `POST /api/v1/auth/login` | ✅ Implementado | `AuthController` existe no backend (`backend/src/main/java/com/sysprotect/receitasmedicas/controller/AuthController.java`). O frontend consome este endpoint via `AuthService.login`. |
 | Pacientes | `/api/v1/pacientes` | ❌ Ausente | Service + repositório existem, sem controller. |
 | Médicos | `/api/v1/medicos` | ❌ Ausente | Service + repositório existem, sem controller. |
 | Medicamentos | `/api/v1/medicamentos` | ❌ Ausente | Service + repositório existem, sem controller. |

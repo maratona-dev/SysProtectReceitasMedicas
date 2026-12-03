@@ -1,3 +1,5 @@
+import { FraudeResponse } from '../../fraudes/models/fraude.models';
+
 export type SituacaoAnalise =
   | 'NORMAL'
   | 'SUSPEITA'
@@ -37,17 +39,6 @@ export interface ReceitaItemResponse {
   dosagemPrescrita: string;
   quantidade: number;
   posologia: string;
-}
-
-export interface FraudeResponse {
-  id: string;
-  receitaId: string;
-  tipoFraude: string;
-  descricaoTipoFraude: string;
-  severidade: number;
-  dataDeteccao: string;
-  detalhesEvidencia: string;
-  resolvida: boolean;
 }
 
 export interface ReceitaResponse {

@@ -51,18 +51,25 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 };
 
 function extractApiError(error: HttpErrorResponse): ApiError {
-  const body = error.error as Partial<ApiError> | undefined;
+  const body = error.error as Record<string, unknown> | undefined;
 
-  if (body && typeof body.status === 'number') {
-    return body as ApiError;
+  if (body && typeof body['status'] === 'number') {
+    return {
+      status: body['status'] as number,
+      error:
+        ((body['erro'] ?? body['error'] ?? statusText(error.status)) as string),
+      message:
+        ((body['mensagem'] ?? body['message'] ?? statusText(error.status)) as string),
+      timestamp: (body['dataHora'] as string) ?? new Date().toISOString(),
+    };
   }
 
   return {
     status: error.status || 0,
     error: statusText(error.status),
     message:
-      body?.message ||
-      (error instanceof Error ? error.message : 'Erro ao processar a requisição'),
+      (((body?.['mensagem'] ?? body?.['message']) as string) ??
+        (error instanceof Error ? error.message : 'Erro ao processar a requisição')),
     timestamp: new Date().toISOString(),
   };
 }
