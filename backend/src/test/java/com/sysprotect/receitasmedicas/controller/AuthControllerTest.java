@@ -32,7 +32,6 @@ class AuthControllerTest {
     @Test
     @DisplayName("login delega ao AuthService e retorna 200 com o token")
     void loginDelegaoAoAuthServiceERetorna200ComToken() {
-        // Arrange
         LoginRequestDto request = new LoginRequestDto("usuario", "senha123");
         LoginResponseDto esperado = new LoginResponseDto(
                 "jwt.token.valido",
@@ -43,10 +42,8 @@ class AuthControllerTest {
         );
         when(authService.login(request)).thenReturn(esperado);
 
-        // Act
         ResponseEntity<LoginResponseDto> response = authController.login(request);
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).isNotNull();

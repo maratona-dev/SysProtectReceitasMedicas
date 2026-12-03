@@ -69,17 +69,14 @@ class AuthServiceImplTest {
     @Test
     @DisplayName("login com credenciais validas retorna token de acesso")
     void loginComCredenciaisValidasRetornaToken() {
-        // Arrange
         AppUser usuario = usuarioAtivo();
         when(appUserRepository.findByUsername("usuario")).thenReturn(java.util.Optional.of(usuario));
         when(passwordEncoder.matches("senha123", "senha-criptografada")).thenReturn(true);
         when(jwtTokenProvider.createToken("usuario", "ADMIN")).thenReturn("jwt.token.valido");
         when(jwtProperties.getExpirationMs()).thenReturn(900000L);
 
-        // Act
         LoginResponseDto response = authService.login(requestValida());
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.accessToken()).isEqualTo("jwt.token.valido");
         assertThat(response.tokenType()).isEqualTo("Bearer");
@@ -95,10 +92,8 @@ class AuthServiceImplTest {
     @Test
     @DisplayName("login com usuario nao encontrado lança RegistroNaoEncontradoException")
     void loginComUsuarioNaoEncontradoLancaExcecao() {
-        // Arrange
         when(appUserRepository.findByUsername("inexistente")).thenReturn(java.util.Optional.empty());
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.login(new LoginRequestDto("inexistente", "senha123")))
                 .isInstanceOf(RegistroNaoEncontradoException.class);
 
@@ -110,13 +105,11 @@ class AuthServiceImplTest {
     @Test
     @DisplayName("login com usuario desativado lança DisabledException")
     void loginComUsuarioDesativadoLancaExcecao() {
-        // Arrange
         AppUser usuario = usuarioAtivo();
         usuario.setEnabled(false);
         when(appUserRepository.findByUsername("usuario")).thenReturn(java.util.Optional.of(usuario));
         when(passwordEncoder.matches("senha123", "senha-criptografada")).thenReturn(true);
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.login(requestValida()))
                 .isInstanceOf(DisabledException.class);
 
@@ -128,12 +121,10 @@ class AuthServiceImplTest {
     @Test
     @DisplayName("login com senha invalida lança BadCredentialsException")
     void loginComSenhaInvalidaLancaExcecao() {
-        // Arrange
         AppUser usuario = usuarioAtivo();
         when(appUserRepository.findByUsername("usuario")).thenReturn(java.util.Optional.of(usuario));
         when(passwordEncoder.matches("senha123", "senha-criptografada")).thenReturn(false);
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.login(requestValida()))
                 .isInstanceOf(BadCredentialsException.class);
 
@@ -145,7 +136,6 @@ class AuthServiceImplTest {
     @Test
     @DisplayName("login quando usuario nao possui role habilitada default para USER")
     void loginSemRoleHabilitadaDefaultParaUser() {
-        // Arrange
         AppUser usuario = new AppUser("usuario", "senha-criptografada", "Usuario Teste");
         usuario.setId(UUID.randomUUID());
         usuario.setEnabled(true);
@@ -155,10 +145,8 @@ class AuthServiceImplTest {
         when(jwtTokenProvider.createToken("usuario", "USER")).thenReturn("jwt.token.valido");
         when(jwtProperties.getExpirationMs()).thenReturn(900000L);
 
-        // Act
         LoginResponseDto response = authService.login(requestValida());
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.role()).isEqualTo("USER");
         assertThat(response.accessToken()).isEqualTo("jwt.token.valido");
