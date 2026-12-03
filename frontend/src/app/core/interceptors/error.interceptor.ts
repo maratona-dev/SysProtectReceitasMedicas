@@ -30,18 +30,28 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => apiError);
       }
 
+      // Erros do endpoint de login são tratados pelo próprio componente de login,
+      // que exibe a mensagem específica (usuário não encontrado, senha inválida, etc.).
+      const isLoginEndpoint = req.urlWithParams.includes('/auth/login');
+
       switch (error.status) {
         case 401:
-          authService.logout();
+          if (!isLoginEndpoint) {
+            authService.logout();
+          }
           break;
         case 403:
-          router.navigate(['/403']);
+          if (!isLoginEndpoint) {
+            router.navigate(['/403']);
+          }
           break;
         case 404:
           if (req.urlWithParams.includes('/api/')) {
             break;
           }
-          router.navigate(['/404']);
+          if (!isLoginEndpoint) {
+            router.navigate(['/404']);
+          }
           break;
       }
 

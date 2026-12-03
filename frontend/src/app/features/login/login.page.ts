@@ -65,12 +65,6 @@ import { AlertComponent } from '../../shared/components/alert/alert.component';
           ou <strong>user</strong> / <strong>Admin@123</strong>
         </p>
 
-        <p class="login__note">
-          <strong>Importante:</strong> o endpoint de login
-          <code>/api/v1/auth/login</code> ainda não está implementado no backend.
-          O formulário acima não funcionará até o backend expor esse endpoint.
-        </p>
-
         <!-- Modo de desenvolvimento (atalho para testar a interface sem backend) -->
         <div class="login__dev">
           <h3 class="login__dev-title">🔧 Modo de desenvolvimento</h3>
@@ -249,9 +243,37 @@ export class LoginPageComponent {
       this.toast.success('Bem-vindo', 'Sessão iniciada com sucesso.');
       this.router.navigate(['/dashboard']);
     } catch (err: unknown) {
-      const apiError = err as { message?: string };
-      this.error.set(apiError?.message || 'Falha ao autenticar. Verifique usuário e senha.');
+      const apiError = err as { status?: number; message?: string };
+      this.error.set(this.mensagemParaUsuario(apiError));
       this.toast.error('Erro de autenticação', this.error());
+    }
+  }
+
+  /**
+   * Converte o erro da API em uma mensagem amigável para o usuário,
+   * com base no status HTTP retornado pelo backend.
+   */
+  private mensagemParaUsuario(apiError: { status?: number; message?: string }): string {
+    const status = apiError?.status;
+
+    // Se o backend enviou uma mensagem específica, usamos ela.
+    if (apiError?.message) {
+      return apiError.message;
+    }
+
+    switch (status) {
+      case 404:
+        return 'Usuário não encontrado. Verifique o nome de usuário e tente novamente.';
+      case 401:
+        return 'Senha inválida. Verifique sua senha e tente novamente.';
+      case 403:
+        return 'Usuário desativado. Entre em contato com o administrador do sistema.';
+      case 500:
+        return 'Erro interno do servidor. Tente novamente mais tarde.';
+      case 0:
+        return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+      default:
+        return 'Falha ao autenticar. Verifique usuário e senha.';
     }
   }
 

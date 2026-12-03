@@ -217,12 +217,24 @@ export class AuthService {
   }
 
   private extractApiError(error: unknown): ApiError {
-    const body = (error as { error?: ApiError })?.error;
-    if (body && typeof body.status === 'number') {
-      return body as ApiError;
+    // Caso 1: o erro já é um ApiError (veio do interceptor de erro HTTP).
+    if (error && typeof error === 'object' && 'status' in error && 'message' in error) {
+      return error as ApiError;
     }
+
+    // Caso 2: o erro é um HttpErrorResponse com corpo ErroResponseDto.
+    const httpError = error as { status?: number; error?: ApiError };
+    const body = httpError?.error;
+
+    if (body && typeof body.status === 'number') {
+      if (typeof body.status === 'number' && !httpError.status) {
+        return body as ApiError;
+      }
+      return { ...(body as ApiError), status: httpError.status ?? body.status };
+    }
+
     return {
-      status: 0,
+      status: httpError.status ?? 0,
       error: 'Erro desconhecido',
       message: error instanceof Error ? error.message : 'Erro ao processar a requisição',
       timestamp: new Date().toISOString(),

@@ -262,7 +262,7 @@ jobs:
       - name: Prepare Newman Reports Directory
         run: |
           mkdir -p newman/reports
-          chmod 777 newman/reports
+          rm -f newman/reports/newman-report.json
 
       - name: Execute Newman API Integration Tests
         shell: bash
@@ -294,6 +294,7 @@ jobs:
 
           set +e
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
             --network "$COMPOSE_NETWORK" \
             -v "$PWD/newman/reports:/reports" \
             sysprotect-newman:ci \
@@ -338,6 +339,8 @@ jobs:
           report = redact(report)
           report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
+          else
+            echo '{"error":"newman-report.json was not generated","newman_exit_code":'"$NEWMAN_EXIT_CODE"'}' > newman/reports/newman-report.json
           fi
 
           exit "$NEWMAN_EXIT_CODE"

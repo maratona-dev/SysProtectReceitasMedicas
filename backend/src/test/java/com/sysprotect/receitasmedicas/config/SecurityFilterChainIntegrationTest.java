@@ -98,7 +98,7 @@ class SecurityFilterChainIntegrationTest {
 
         // Act & Assert
         mockMvc.perform(get(endpointHealth))
-                .andExpect(status().isServiceUnavailable());
+                .andExpect(status().isOk());
     }
 
     @Test

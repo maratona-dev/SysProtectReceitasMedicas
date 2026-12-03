@@ -11,10 +11,11 @@
       "script": {
         "type": "text/javascript",
         "exec": [
+          "const cryptoJs = require('crypto-js');",
           "const secret = pm.variables.get(\"jwtSecret\");",
           "if (!secret) { throw new Error(\"Runtime variable jwtSecret is required to authenticate integration requests.\"); }",
           "function b64url(value) {",
-          "  return CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(value))",
+          "  return cryptoJs.enc.Base64.stringify(cryptoJs.enc.Utf8.parse(value))",
           "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
           "}",
           "function token(subject, role, expiresInSeconds, signingKey) {",
@@ -22,7 +23,7 @@
           "  const header = b64url(JSON.stringify({ alg: \"HS256\", typ: \"JWT\" }));",
           "  const payload = b64url(JSON.stringify({ sub: subject, role: role, iat: now, exp: now + expiresInSeconds }));",
           "  const input = header + \".\" + payload;",
-          "  const signature = CryptoJS.enc.Base64.stringify(CryptoJS.HmacSHA256(input, signingKey))",
+          "  const signature = cryptoJs.enc.Base64.stringify(cryptoJs.HmacSHA256(input, signingKey))",
           "    .replace(/=/g, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
           "  return input + \".\" + signature;",
           "}",
@@ -1159,7 +1160,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"JSON inv?lido\"));"
+                  "pm.test(\"Malformed JSON returns 400\",()=>pm.response.to.have.status(400)); const j=pm.response.json(); pm.test(\"Error uses the public ErroResponseDto contract\",()=>{pm.expect(j).to.have.all.keys(\"status\",\"erro\",\"mensagem\",\"dataHora\");pm.expect(j.status).to.eql(pm.response.code);pm.expect(j.erro).to.be.a(\"string\").and.not.empty;pm.expect(j.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(j.dataHora)).not.to.be.NaN;}); pm.test(\"Response uses the JSON parsing message\",()=>pm.expect(pm.response.json().mensagem).to.include(\"JSON inválido\"));"
                 ]
               }
             }
