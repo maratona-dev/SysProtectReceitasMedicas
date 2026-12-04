@@ -3,7 +3,6 @@ import { authGuard, authMatchGuard } from './core/guards/auth.guard';
 import { noAuthGuard } from './core/guards/no-auth.guard';
 import { adminGuard, adminMatchGuard } from './core/guards/admin.guard';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
-import { FeaturePlaceholderPageComponent } from './shared/components/feature-placeholder/feature-placeholder.page';
 import { AdminCatalogPageComponent } from './features/admin/admin-catalog.page';
 import { UsersPageComponent } from './features/admin/users.page';
 import { AuditPageComponent } from './features/admin/audit.page';
@@ -140,15 +139,11 @@ export const routes: Routes = [
         path: 'analises',
         canMatch: [adminMatchGuard],
         canActivateChild: [adminGuard],
-        component: FeaturePlaceholderPageComponent,
-        data: {
-          title: 'Análises',
-          subtitle: 'Análises de receitas e detecção de fraudes',
-          status: 'PARCIAL',
-          detail:
-            'As informações de análise estão acessíveis através da listagem de Receitas ' +
-            '(campo situacaoAnalise) e de Fraudes. Um dashboard dedicado depende de endpoint próprio.',
-        },
+        loadComponent: () =>
+          import('./features/analises/analysis.page').then(
+            (m) => m.AnalysisPageComponent
+          ),
+        data: { title: 'Análises - SysProtect' },
       },
       {
         path: 'usuarios',

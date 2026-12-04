@@ -191,6 +191,7 @@ export class SidebarComponent {
     { label: 'Unidades gestoras', icon: '🏥', url: '/unidades-gestoras', role: 'ADMIN' },
     { label: 'Tipos de fraude', icon: '⚠️', url: '/tipos-fraude', role: 'ADMIN' },
     { label: 'Receitas', icon: '📋', url: '/receitas', role: 'ADMIN' },
+    { label: 'Análises', icon: '🔎', url: '/analises', role: 'ADMIN' },
     { label: 'Talões ativos', icon: '📗', url: '/taloes-ativos', role: 'ADMIN' },
     { label: 'Talões suspensos', icon: '📕', url: '/taloes-suspensos', role: 'ADMIN' },
     { label: 'Fraudes', icon: '⚠️', url: '/fraudes', role: 'ADMIN' },

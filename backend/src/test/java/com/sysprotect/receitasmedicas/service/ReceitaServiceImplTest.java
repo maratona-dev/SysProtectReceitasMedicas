@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaItemRequestDto;
@@ -43,6 +44,7 @@ class ReceitaServiceImplTest {
     @Mock ReceitaItemMapper itemMapper;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock ImagemReceitaStorageService imagemStorageService;
+    @Spy IaProcessamentoRequestFactory iaProcessamentoRequestFactory = new IaProcessamentoRequestFactory();
     @InjectMocks ReceitaServiceImpl service;
 
     @Test @DisplayName("Cria receita com os relacionamentos obrigatórios")
@@ -111,6 +113,7 @@ class ReceitaServiceImplTest {
         assertThat(result).isEqualTo(expected);
         assertThat(entity.getProcessamento().getImagemObjectKey()).isEqualTo("receitas/imagem.png");
         assertThat(entity.getProcessamento().getImagemNomeOriginal()).isEqualTo("receita.png");
+        verify(eventPublisher, never()).publishEvent(any(com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto.class));
         verify(eventPublisher).publishEvent(any(com.sysprotect.receitasmedicas.event.ReceitaImagemCriadaEvent.class));
         verify(imagemStorageService, never()).remover(anyString());
     }

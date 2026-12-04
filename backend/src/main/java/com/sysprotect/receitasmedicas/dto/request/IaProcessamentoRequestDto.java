@@ -36,6 +36,34 @@ public record IaProcessamentoRequestDto(
         List<MedicamentoDto> medicamentos
 ) {
 
+    public IaProcessamentoRequestDto comSguid(UUID identificador) {
+        return new IaProcessamentoRequestDto(
+                identificador,
+                receitaId,
+                codigoReceita,
+                hashConteudo,
+                dataEmissao,
+                dataValidade,
+                assinaturaDigital,
+                assinaturaValida,
+                validadeOk,
+                pacienteId,
+                pacienteNome,
+                pacienteCpf,
+                pacienteDataNascimento,
+                medicoId,
+                medicoNome,
+                crm,
+                ufCrm,
+                especialidade,
+                crmAtivo,
+                unidadeGestoraId,
+                unidadeGestoraCodigo,
+                unidadeGestoraNome,
+                medicamentos
+        );
+    }
+
     public IaProcessamentoRequestDto {
         assinaturaValida = Boolean.TRUE.equals(assinaturaValida);
         validadeOk = Boolean.TRUE.equals(validadeOk);

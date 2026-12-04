@@ -2,6 +2,7 @@
 package com.sysprotect.receitasmedicas.service;
 
 import java.util.Optional;
+import java.util.Base64;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.google.genai.gaos.models.interactions.Interaction;
+import com.google.genai.gaos.models.interactions.ImageContent;
 import com.google.genai.gaos.models.operations.CreateInteractionRequestBody;
 import com.sysprotect.receitasmedicas.config.GoogleGenAiProperties;
 
@@ -103,6 +105,30 @@ class GoogleGenAiAnalysisServiceTest {
         verify(interactionClient).create(captor.capture());
 
         assertThat(captor.getValue()).isNotNull();
+        assertThat(captor.getValue().createModelInteraction().orElseThrow()
+                .responseMimeType()).contains("application/json");
+    }
+
+    @Test
+    void deveEnviarImagemInlineComTextoDeContexto() {
+        when(interactionClient.create(any())).thenReturn(Optional.of(interaction));
+        when(interaction.outputText()).thenReturn(Optional.of("{\"fraude\":false}"));
+        byte[] image = {4, 5, 6};
+        ArgumentCaptor<CreateInteractionRequestBody> captor =
+                ArgumentCaptor.forClass(CreateInteractionRequestBody.class);
+
+        service.analisarImagemReceita("{\"ocr\":\"texto\"}", image, "image/png");
+
+        verify(interactionClient).create(captor.capture());
+        var input = captor.getValue().createModelInteraction().orElseThrow()
+                .input().orElseThrow().arrayOfContent().orElseThrow();
+        assertThat(input).hasSize(2);
+        assertThat(input).anySatisfy(content -> {
+            assertThat(content).isInstanceOf(ImageContent.class);
+            assertThat(((ImageContent) content).data())
+                    .contains(Base64.getEncoder().encodeToString(image));
+        });
+        assertThat(input).anySatisfy(content -> assertThat(content.type()).isEqualTo("text"));
     }
 
     @Test

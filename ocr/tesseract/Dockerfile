@@ -1,4 +1,3 @@
-
 FROM python:3.13-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -12,6 +11,7 @@ RUN apt-get update \
        tesseract-ocr \
        tesseract-ocr-por \
        tesseract-ocr-eng \
+       libgomp1 \
     && tesseract --version \
     && tesseract --list-langs \
     && rm -rf /var/lib/apt/lists/*

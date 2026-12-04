@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,8 +28,7 @@ class ReceitaImagemProcessamentoServiceTest {
     @Mock private ReceitaProcessamentoRepository repository;
     @Mock private ImagemReceitaStorageService storageService;
     @Mock private OcrReceitaClient ocrClient;
-    @Mock private ObjectProvider<GenAiAnalysisService> genAiProvider;
-    @Mock private GenAiAnalysisService genAiService;
+    @Mock private IaProcessamentoService iaProcessamentoService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
     private ReceitaImagemProcessamentoService service;
@@ -40,7 +38,7 @@ class ReceitaImagemProcessamentoServiceTest {
     @BeforeEach
     void configurar() {
         service = new ReceitaImagemProcessamentoService(repository, storageService, ocrClient,
-                genAiProvider, eventPublisher);
+                iaProcessamentoService, eventPublisher);
         receitaId = UUID.randomUUID();
         processamento = new ReceitaProcessamento();
         processamento.setImagemObjectKey("receitas/arquivo.png");
@@ -49,7 +47,7 @@ class ReceitaImagemProcessamentoServiceTest {
     }
 
     @Test
-    @DisplayName("Executa OCR e Gemini e salva o resultado")
+    @DisplayName("Executa OCR e enfileira a análise da receita")
     void processaImagemComSucesso() {
         // Arrange
         ReceitaImagemCriadaEvent evento = new ReceitaImagemCriadaEvent(receitaId, "receitas/arquivo.png");
@@ -57,18 +55,16 @@ class ReceitaImagemProcessamentoServiceTest {
         when(storageService.ler("receitas/arquivo.png")).thenReturn(new byte[] {1, 2});
         when(ocrClient.extrairTexto(new byte[] {1, 2}, "receita.png", "image/png"))
                 .thenReturn("Texto da receita");
-        when(genAiProvider.getIfAvailable()).thenReturn(genAiService);
-        when(genAiService.analisarTextoReceita("Texto da receita")).thenReturn("{\"resultado\":\"ok\"}");
-
         // Act
         service.processar(evento);
 
         // Assert
-        assertThat(processamento.getStatus()).isEqualTo(StatusProcessamentoReceita.CONCLUIDO);
+        assertThat(processamento.getStatus()).isEqualTo(StatusProcessamentoReceita.IA_EM_ANDAMENTO);
         assertThat(processamento.getTextoOcr()).isEqualTo("Texto da receita");
-        assertThat(processamento.getResultadoGemini()).contains("ok");
+        assertThat(processamento.getResultadoGemini()).isNull();
         assertThat(processamento.getTentativas()).isEqualTo(1);
-        verify(repository, org.mockito.Mockito.times(3)).save(processamento);
+        verify(repository, org.mockito.Mockito.times(2)).save(processamento);
+        verify(iaProcessamentoService).enviarReceitaParaProcessamento(receitaId);
     }
 
     @Test
@@ -100,7 +96,7 @@ class ReceitaImagemProcessamentoServiceTest {
         // Assert
         assertThat(processamento.getStatus()).isEqualTo(StatusProcessamentoReceita.ERRO);
         assertThat(processamento.getErroProcessamento()).isEqualTo("IllegalStateException");
-        verify(genAiProvider, never()).getIfAvailable();
+        verify(iaProcessamentoService, never()).enviarReceitaParaProcessamento(receitaId);
     }
 
     @Test
@@ -160,5 +156,18 @@ class ReceitaImagemProcessamentoServiceTest {
         assertThat(resposta.status()).isEqualTo(StatusProcessamentoReceita.CONCLUIDO);
         assertThat(resposta.textoOcr()).isEqualTo("texto lido");
         assertThat(resposta.resultadoGemini()).isEqualTo("resultado");
+    }
+
+    @Test
+    @DisplayName("Não cria outra análise enquanto a anterior está em andamento")
+    void ignoraDuplicataComAnaliseEmAndamento() {
+        processamento.setStatus(StatusProcessamentoReceita.IA_EM_ANDAMENTO);
+        processamento.setTextoOcr("texto já lido");
+        when(repository.findByReceitaId(receitaId)).thenReturn(Optional.of(processamento));
+
+        service.processar(new ReceitaImagemCriadaEvent(receitaId, "receitas/arquivo.png"));
+
+        verify(storageService, never()).ler(org.mockito.ArgumentMatchers.anyString());
+        verify(iaProcessamentoService, never()).enviarReceitaParaProcessamento(receitaId);
     }
 }

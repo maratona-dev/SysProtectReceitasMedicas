@@ -9,7 +9,6 @@ import com.sysprotect.receitasmedicas.repository.ReceitaProcessamentoRepository;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,16 +21,16 @@ public class ReceitaImagemProcessamentoService {
     private final ReceitaProcessamentoRepository repository;
     private final ImagemReceitaStorageService storageService;
     private final OcrReceitaClient ocrClient;
-    private final ObjectProvider<GenAiAnalysisService> genAiServiceProvider;
+    private final IaProcessamentoService iaProcessamentoService;
     private final ApplicationEventPublisher eventPublisher;
 
     public ReceitaImagemProcessamentoService(ReceitaProcessamentoRepository repository,
             ImagemReceitaStorageService storageService, OcrReceitaClient ocrClient,
-            ObjectProvider<GenAiAnalysisService> genAiServiceProvider, ApplicationEventPublisher eventPublisher) {
+            IaProcessamentoService iaProcessamentoService, ApplicationEventPublisher eventPublisher) {
         this.repository = repository;
         this.storageService = storageService;
         this.ocrClient = ocrClient;
-        this.genAiServiceProvider = genAiServiceProvider;
+        this.iaProcessamentoService = iaProcessamentoService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -39,6 +38,11 @@ public class ReceitaImagemProcessamentoService {
         ReceitaProcessamento processamento = repository.findByReceitaId(evento.receitaId())
                 .orElseThrow(() -> new RegistroNaoEncontradoException("receita.processamento.notfound", evento.receitaId()));
         if (processamento.getStatus() == StatusProcessamentoReceita.CONCLUIDO) {
+            return;
+        }
+        if (processamento.getStatus() == StatusProcessamentoReceita.IA_EM_ANDAMENTO
+                && processamento.getTextoOcr() != null
+                && !processamento.getTextoOcr().isBlank()) {
             return;
         }
         if (!processamento.getImagemObjectKey().equals(evento.imagemObjectKey())) {
@@ -60,14 +64,7 @@ public class ReceitaImagemProcessamentoService {
             processamento.setTextoOcr(texto);
             processamento.setStatus(StatusProcessamentoReceita.IA_EM_ANDAMENTO);
             repository.save(processamento);
-
-            GenAiAnalysisService genAiService = genAiServiceProvider.getIfAvailable();
-            if (genAiService == null) {
-                throw new IllegalStateException("Google GenAI está desabilitado ou sem configuração.");
-            }
-            processamento.setResultadoGemini(genAiService.analisarTextoReceita(texto));
-            processamento.setStatus(StatusProcessamentoReceita.CONCLUIDO);
-            repository.save(processamento);
+            iaProcessamentoService.enviarReceitaParaProcessamento(evento.receitaId());
         } catch (RuntimeException exception) {
             processamento.setStatus(StatusProcessamentoReceita.ERRO);
             processamento.setErroProcessamento(exception.getClass().getSimpleName());
