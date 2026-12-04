@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaItemRequestDto;
-import com.sysprotect.receitasmedicas.dto.request.IaProcessamentoRequestDto;
 import com.sysprotect.receitasmedicas.dto.request.ReceitaRequestDto;
 import com.sysprotect.receitasmedicas.dto.response.ReceitaResponseDto;
 import com.sysprotect.receitasmedicas.enums.SituacaoAnalise;
@@ -41,18 +40,21 @@ public class ReceitaServiceImpl implements ReceitaService {
     private final ReceitaItemMapper itemMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final ImagemReceitaStorageService imagemStorageService;
+    private final IaProcessamentoRequestFactory iaProcessamentoRequestFactory;
 
     public ReceitaServiceImpl(ReceitaRepository repository, PacienteRepository pacienteRepository,
             MedicoRepository medicoRepository, MedicamentoRepository medicamentoRepository,
             UnidadeGestoraRepository unidadeRepository, AppUserRepository appUserRepository,
             ReceitaMapper mapper, ReceitaItemMapper itemMapper,
-            ApplicationEventPublisher eventPublisher, ImagemReceitaStorageService imagemStorageService) {
+            ApplicationEventPublisher eventPublisher, ImagemReceitaStorageService imagemStorageService,
+            IaProcessamentoRequestFactory iaProcessamentoRequestFactory) {
         this.repository = repository; this.pacienteRepository = pacienteRepository; this.medicoRepository = medicoRepository;
         this.medicamentoRepository = medicamentoRepository; this.unidadeRepository = unidadeRepository;
         this.appUserRepository = appUserRepository;
         this.mapper = mapper; this.itemMapper = itemMapper;
         this.eventPublisher = eventPublisher;
         this.imagemStorageService = imagemStorageService;
+        this.iaProcessamentoRequestFactory = iaProcessamentoRequestFactory;
     }
 
     @Override @Transactional(readOnly = true)
@@ -148,10 +150,10 @@ public class ReceitaServiceImpl implements ReceitaService {
         }
         if (processamento != null) receita.setProcessamento(processamento);
         Receita salva = repository.save(receita);
-        if (processamento == null) {
-            eventPublisher.publishEvent(criarMensagemProcessamento(salva));
-        } else {
+        if (processamento != null) {
             eventPublisher.publishEvent(new ReceitaImagemCriadaEvent(salva.getId(), processamento.getImagemObjectKey()));
+        } else {
+            eventPublisher.publishEvent(iaProcessamentoRequestFactory.criar(salva));
         }
         return mapper.toResponse(salva);
     }
@@ -180,21 +182,4 @@ public class ReceitaServiceImpl implements ReceitaService {
 
     private Receita obter(UUID id) { return repository.findById(id).orElseThrow(() -> new RegistroNaoEncontradoException("receita.notfound", id)); }
 
-    private IaProcessamentoRequestDto criarMensagemProcessamento(Receita receita) {
-        Paciente paciente = receita.getPaciente();
-        Medico medico = receita.getMedico();
-        UnidadeGestora unidade = receita.getUnidadeGestora();
-        var medicamentos = receita.getItens().stream().map(item -> {
-            Medicamento med = item.getMedicamento();
-            return new IaProcessamentoRequestDto.MedicamentoDto(med.getId(), med.getNome(), med.getCodigoAnvisa(),
-                    med.getPrincipioAtivo(), med.getDosagemMaximaDiaria(), med.getUnidadeMedida(),
-                    Boolean.TRUE.equals(med.getControlado()), item.getDosagemPrescrita(), item.getQuantidade(), item.getPosologia());
-        }).toList();
-        return new IaProcessamentoRequestDto(null, receita.getId(), receita.getCodigoReceita(), receita.getHashConteudo(),
-                receita.getDataEmissao(), receita.getDataValidade(), receita.getAssinaturaDigital(),
-                Boolean.TRUE.equals(receita.getAssinaturaValida()), Boolean.TRUE.equals(receita.getValidadeOk()),
-                paciente.getId(), paciente.getNome(), paciente.getCpf(), paciente.getDataNascimento(),
-                medico.getId(), medico.getNome(), medico.getCrm(), medico.getUfCrm(), medico.getEspecialidade(),
-                Boolean.TRUE.equals(medico.getCrmAtivo()), unidade.getId(), unidade.getCodigo(), unidade.getNome(), medicamentos);
-    }
 }

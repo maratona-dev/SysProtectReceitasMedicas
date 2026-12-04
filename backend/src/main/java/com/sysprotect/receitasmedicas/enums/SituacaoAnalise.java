@@ -1,5 +1,7 @@
 package com.sysprotect.receitasmedicas.enums;
 
+import java.math.BigDecimal;
+
 public enum SituacaoAnalise {
 
     NORMAL(1, "Normal"),
@@ -22,6 +24,18 @@ public enum SituacaoAnalise {
 
     public String getNome() {
         return nome;
+    }
+
+    public static SituacaoAnalise classificar(boolean possuiEvidencias, BigDecimal confianca) {
+        if (!possuiEvidencias) {
+            return NORMAL;
+        }
+        if (confianca == null) {
+            throw new IllegalArgumentException("A confiança é obrigatória para classificar evidências.");
+        }
+        return confianca.compareTo(new BigDecimal("0.80")) >= 0
+                ? FRAUDE_A_CONFIRMAR
+                : SUSPEITA;
     }
 
     public static String obterNomePorCodigo(Integer codigo) {

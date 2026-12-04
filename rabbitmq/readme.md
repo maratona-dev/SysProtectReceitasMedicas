@@ -1,170 +1,45 @@
-# Request/Reply assíncrono com RabbitMQ
-```
-APP 1 - SysProtect API
-       │
-       │ envia JSON + SGUID
-       ▼
-┌─────────────────────────┐
-│       RabbitMQ          │
-│                         │
-│ fila: ia.processamento  │
-└────────────┬────────────┘
-             │
-             ▼
-APP 2 - Serviço IA
-       │
-       │ processa
-       │
-       │ responde JSON + mesmo SGUID
-       ▼
-┌─────────────────────────┐
-│       RabbitMQ          │
-│                         │
-│ fila: ia.resposta      │
-└────────────┬────────────┘
-             │
-             ▼
-APP 1
+# Análise de receitas com RabbitMQ e Gemini
+
+## Fluxo
+
+1. Depois que a receita é confirmada no banco, uma receita sem imagem cria um processamento `PENDENTE` com `sguid` e publica `IaProcessamentoRequestDto` na fila `sysprotect.ia.processamento`.
+2. Para receitas com imagem, a API publica primeiro somente o evento OCR na fila `sysprotect.ocr.processamento`. O worker lê a imagem do MinIO, persiste o texto OCR e só então cria e publica o processamento de IA.
+3. Com `GOOGLE_GENAI_ENABLED=true`, o worker de IA busca a imagem original no MinIO e envia ao Gemini a imagem, o OCR e os dados estruturados minimizados (sem CPF, data de nascimento, nome do paciente, nome da unidade, hash ou assinatura digital). A resposta `IaResultadoResponseDto` é publicada em `sysprotect.ia.resposta`.
+4. O listener de resposta correlaciona o mesmo `sguid`, valida a receita, persiste o JSON em `ia_processamentos.resultado_json` e `receita_processamentos.resultado_gemini`, e conclui o processamento da imagem. Uma decisão já tomada pelo operador não é sobrescrita.
+5. Falhas de consumo são repetidas até três vezes. Após o limite, o processamento fica com status `ERRO` e a mensagem é rejeitada; o erro pode ser consultado pela API.
+
+## Topologia
+
+```text
+sysprotect.ia.exchange (direct)
+├── ia.processamento ──> sysprotect.ia.processamento ──> listener Gemini
+├── ia.resposta ───────> sysprotect.ia.resposta ───────> listener persistência
+└── ocr.processamento ─> sysprotect.ocr.processamento ─> OCR ─> publicação IA
 ```
 
-# FLOW 
-```
-recebe mensagem
-      ↓
-processa IA
-      ↓
-gera resultado
-      ↓
-publica resposta
+O `sguid` é incluído no corpo da mensagem e nos metadados `messageId` e `correlationId`.
+
+## Configuração
+
+Configure no ambiente da API:
+
+```dotenv
+GOOGLE_GENAI_ENABLED=true
+GOOGLE_GENAI_API_KEY=seu-token
+GOOGLE_GENAI_MODEL=gemini-4-hydrogen
+SPRING_RABBITMQ_HOST=localhost
+SPRING_RABBITMQ_PORT=5672
+SPRING_RABBITMQ_USERNAME=sysprotect
+SPRING_RABBITMQ_PASSWORD=sysprotect
 ```
 
-### Resposta da IA
+`GOOGLE_API_KEY` também é aceito como alternativa para a chave. Quando o Gemini está desabilitado, o consumidor de processamento não é iniciado; o consumidor de respostas permanece ativo para respostas de um serviço externo.
 
-```json
-{
-  "sguid": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "PROCESSADO",
-  "resultado": {
-    "fraude": true,
-    "confianca": 0.97,
-    "categoria": "RECEITA_ADULTERADA"
-  }
-}
-```
+## API e situação
 
-# processamento
-```
-APP 1
-  │
-  │ IaProcessamentoRequestDto
-  │ sguid = UUID
-  ▼
-RabbitMQ
-  │
-  ▼
-APP 2 - IA
-  │
-  │ processa receita
-  │ verifica médico
-  │ verifica paciente
-  │ verifica medicamento
-  │ verifica assinatura
-  │ verifica validade
-  │ verifica fraude
-  ▼
-RabbitMQ
-  │
-  │ IaResultadoResponseDto
-  │ mesmo sguid
-  ▼
-APP 1
-```
-
-```
-solicitação:
-sguid = 550e8400-e29b-41d4-a716-446655440000
-
-              ↓
-
-resposta:
-sguid = 550e8400-e29b-41d4-a716-446655440000
-```
-
-# Estrutura que teremos : 
-
-```
-RabbitMQ
-│
-└── sysprotect.ia.exchange
-    │
-    ├── ia.processamento
-    │       ↓
-    │   sysprotect.ia.processamento
-    │       ↓
-    │   App2 - Microservice IA
-    │
-    └── ia.resposta
-            ↓
-        sysprotect.ia.resposta
-            ↓
-        App1 - SysProtect
-```
-
-```
-{
-  "sguid": "550e8400-e29b-41d4-a716-446655440000",
-  "receitaId": "...",
-  "codigoReceita": "...",
-  "hashConteudo": "...",
-  "pacienteNome": "...",
-  "medicoNome": "...",
-  "medicamentos": []
-}
-```
-
-```
-{
-  "sguid": "550e8400-e29b-41d4-a716-446655440000",
-  "receitaId": "...",
-  "codigoReceita": "...",
-  "status": "FRAUDE",
-  "fraude": true,
-  "confianca": 0.97,
-  "fraudes": [],
-  "mensagem": "Receita apresenta indícios de fraude"
-}
-```
-
-```
-APP 1 - SysProtect
-Controller
-    ↓
-Service
-    ↓
-RabbitMQ
-    ↓
-sysprotect.ia.processamento
-    ↓
-APP 2 - IA
-Controller (@RabbitListener)
-    ↓
-Service
-    ↓
-Processa IA/OCR
-    ↓
-RabbitMQ
-    ↓
-sysprotect.ia.resposta
-    ↓
-APP 1
-```
-
-```
-{
-  "requestId": "uuid",
-  "prescriptionId": "uuid",
-  "imagePath": "receitas/2026/12/receita-123.png",
-  "documentType": "UNKNOWN"
-}
-```
-
+- `POST /api/v1/ia/processar`: publica uma solicitação e responde `202 Accepted` com o `sguid`.
+- `GET /api/v1/ia/{sguid}`: retorna status, tentativas, erro e resultado. O usuário precisa ter acesso à unidade gestora da receita.
+- `GET /api/v1/ia/receitas/{receitaId}`: retorna o processamento mais recente para a tela administrativa de análise.
+- Status de execução: `PENDENTE`, `PROCESSANDO`, `CONCLUIDO` ou `ERRO`.
+- Sem evidências, a receita permanece `NORMAL`; evidências com confiança abaixo de `0.80` ficam como `SUSPEITA`; a partir de `0.80`, ficam como `FRAUDE_A_CONFIRMAR`. A IA não confirma fraude nem substitui a decisão do operador.
+- Como a imagem médica pode conter dados pessoais, habilite a integração com Gemini somente após revisar os requisitos de privacidade e tratamento de dados do provedor.

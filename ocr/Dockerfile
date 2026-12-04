@@ -1,4 +1,4 @@
-FROM loesterbotelho/tesseract:1.0.0
+FROM loesterbotelho/tesseract:1.1.0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

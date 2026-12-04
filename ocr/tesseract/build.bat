@@ -1,7 +1,7 @@
 @echo off
 
 set IMAGE=loesterbotelho/tesseract
-set VERSION=1.0.0
+set VERSION=1.1.0
 
 echo Building Docker image...
 docker build -t %IMAGE%:%VERSION% -t %IMAGE%:latest .

@@ -6,7 +6,7 @@ pushd "%~dp0" || exit /b 1
 set "DOCKERHUB_USERNAME=loesterbotelho"
 set "IMAGE_NAME=sysprotect-ocr"
 set "IMAGE=%DOCKERHUB_USERNAME%/%IMAGE_NAME%"
-set "VERSION=v1.0.0"
+set "VERSION=1.1.0"
 
 set "DEV_TAG=%VERSION%-dev"
 set "PRD_TAG=%VERSION%-prd"

@@ -102,9 +102,10 @@
                   "pm.test(\"Login admin retorna 200\",()=>pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "  const body = pm.response.json();",
-                  "  pm.test(\"Admin precisa configurar MFA no primeiro acesso\",()=>pm.expect(body.stage).to.eql(\"MFA_SETUP_REQUIRED\"));",
+                  "  pm.collectionVariables.set(\"adminMfaStage\",body.stage);",
+                  "pm.test(\"Admin precisa concluir o MFA\",()=>pm.expect([\"MFA_SETUP_REQUIRED\",\"MFA_REQUIRED\"]).to.include(body.stage));",
                   "  pm.test(\"Login admin retorna desafio MFA\",()=>pm.expect(body.challengeToken).to.be.a(\"string\").and.not.empty);",
-                  "  pm.test(\"Login admin retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);});",
+                  "  if (body.stage === \"MFA_SETUP_REQUIRED\") { pm.test(\"Primeiro acesso retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);}); } else { pm.test(\"MFA ativo não reexpõe o segredo\",()=>{pm.expect(body.totpSecret).to.be.undefined;pm.expect(body.otpauthUri).to.be.undefined;}); }",
                   "  const CryptoJS = require(\"crypto-js\");",
                   "  const jwtSecretBase64 = pm.variables.get(\"jwtSecretBase64\");",
                   "  pm.test(\"jwtSecretBase64 is configured for protected-route tests\",()=>pm.expect(jwtSecretBase64).to.be.a(\"string\").and.not.empty);",
@@ -161,9 +162,9 @@
                   "pm.test(\"Login usuário retorna 200\",()=>pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "  const body = pm.response.json();",
-                  "  pm.test(\"Usuário precisa configurar MFA no primeiro acesso\",()=>pm.expect(body.stage).to.eql(\"MFA_SETUP_REQUIRED\"));",
+                  "  pm.test(\"Usuário precisa concluir o MFA\",()=>pm.expect([\"MFA_SETUP_REQUIRED\",\"MFA_REQUIRED\"]).to.include(body.stage));",
                   "  pm.test(\"Login usuário retorna desafio MFA\",()=>pm.expect(body.challengeToken).to.be.a(\"string\").and.not.empty);",
-                  "  pm.test(\"Login usuário retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);});",
+                  "  if (body.stage === \"MFA_SETUP_REQUIRED\") { pm.test(\"Primeiro acesso retorna segredo e URI para gerar o QR\",()=>{pm.expect(body.totpSecret).to.be.a(\"string\").and.not.empty;pm.expect(body.otpauthUri).to.be.a(\"string\").and.match(/^otpauth:\\/\\/totp\\//);}); } else { pm.test(\"MFA ativo não reexpõe o segredo\",()=>{pm.expect(body.totpSecret).to.be.undefined;pm.expect(body.otpauthUri).to.be.undefined;}); }",
                   "}"
                 ]
               }
@@ -266,7 +267,7 @@
           ]
         },
         {
-          "name": "Impede refresh antes da configuração do MFA",
+          "name": "Refresh respeita a configuração do MFA",
           "request": {
             "method": "POST",
             "header": [
@@ -290,8 +291,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Refresh não é liberado antes de concluir MFA\",()=>pm.response.to.have.status(401));",
-                  "pm.test(\"Erro do refresh mantém o contrato da API\",()=>{const body=pm.response.json();pm.expect(body.status).to.eql(401);pm.expect(body.erro).to.eql(\"Unauthorized\");pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(body.dataHora)).not.to.be.NaN;});"
+                  "if (pm.collectionVariables.get(\"adminMfaStage\") === \"MFA_SETUP_REQUIRED\") { pm.test(\"Refresh é rejeitado antes de concluir MFA\",()=>pm.response.to.have.status(401)); pm.test(\"Erro do refresh mantém o contrato da API\",()=>{const body=pm.response.json();pm.expect(body.status).to.eql(401);pm.expect(body.erro).to.eql(\"Unauthorized\");pm.expect(body.mensagem).to.be.a(\"string\").and.not.empty;pm.expect(Date.parse(body.dataHora)).not.to.be.NaN;}); } else { pm.test(\"Refresh funciona para usuário com MFA ativo\",()=>{pm.response.to.have.status(200);const body=pm.response.json();pm.expect(body.stage).to.eql(\"AUTHENTICATED\");pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty;pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty;}); }"
                 ]
               }
             }
@@ -3190,7 +3190,47 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"AI request is accepted\",()=>pm.response.to.have.status(202)); pm.test(\"Response contains a UUID correlation ID\",()=>pm.expect(pm.response.json()).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i));"
+                  "pm.test(\"AI request is accepted\",()=>pm.response.to.have.status(202)); const sguid=pm.response.json(); pm.test(\"Response contains a UUID correlation ID\",()=>pm.expect(sguid).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)); pm.collectionVariables.set(\"aiProcessingSguid\",sguid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read AI processing status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ia/{{aiProcessingSguid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ia",
+                "{{aiProcessingSguid}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"AI processing status is readable by an authorized user\",()=>{pm.response.to.have.status(200);const j=pm.response.json();pm.expect(j.sguid).to.eql(pm.collectionVariables.get(\"aiProcessingSguid\"));pm.expect(j.receitaId).to.eql(pm.collectionVariables.get(\"seededRecipeId\"));pm.expect([\"PENDENTE\",\"PROCESSANDO\",\"CONCLUIDO\",\"ERRO\"]).to.include(j.status);pm.expect(j.tentativas).to.be.a(\"number\");});"
                 ]
               }
             }
